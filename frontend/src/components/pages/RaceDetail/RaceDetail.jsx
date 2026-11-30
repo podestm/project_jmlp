@@ -100,7 +100,7 @@ const detailMeta = (race, status) => {
  * Detail závodu /zavod/:raceId (ZavodDetail, ZavodDetailUzavreno,
  * ZavodDetailOdjeto, PrihlaskaHledani, PrihlaskaChyby, MobilRegistrace,
  * MobilZavodDetail*). Stav přihlášek z utils/races.js určuje, co je vidět:
- * otevřeno → formulář a přihlášení; uzavřeno → co dělat dál; odjeto →
+ * otevřeno → formulář a přihlášení; uzavřeno → oznámení; odjeto →
  * výsledky a body.
  */
 export default function RaceDetail() {
@@ -158,7 +158,6 @@ export default function RaceDetail() {
   }
 
   const others = upcoming.filter((other) => other.id !== race.id);
-  const nextOpenRace = others.find((other) => other.registration);
   const pastSeason = (raceSeasonId(race) ?? race.season_id) < currentSeasonId;
   const registered = registrations.registrations?.total_racers ?? 0;
 
@@ -188,7 +187,7 @@ export default function RaceDetail() {
           )}
           {state === 'closed' && (
             <>
-              <RegistrationClosed race={race} nextOpenRace={nextOpenRace} />
+              <RegistrationClosed />
               {registrations.status === 'ready' && registered === 0 ? (
                 <ListAfterOpening />
               ) : (

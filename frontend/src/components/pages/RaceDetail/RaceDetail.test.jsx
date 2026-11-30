@@ -107,7 +107,7 @@ describe('RaceDetail', () => {
     );
   });
 
-  it('uzavřená registrace bez přihlášených nabídne, co dělat dál', async () => {
+  it('closed registration shows only the notice, without further offers', async () => {
     mockApi(
       { ...RACE, registration: false },
       {
@@ -118,11 +118,10 @@ describe('RaceDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('Na tento závod se teď přihlásit nedá')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Přihlásit' })).toHaveAttribute(
-      'href',
-      '/zavod/8#prihlaska',
-    );
     expect(await screen.findByText('Seznam se ukáže s otevřením přihlášek')).toBeInTheDocument();
+    expect(screen.queryByText('Co můžete udělat teď')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Přihlásit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Kontakty' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Přihlásit závodníka' })).not.toBeInTheDocument();
   });
 
