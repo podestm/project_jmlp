@@ -85,7 +85,7 @@ def get_dashboard_stats(
 
     # --- Nadcházející závod ---
     upcoming_race_query = text(f"""
-        SELECT r.id, r.race_nr, r.datum, r.registration, r.closed,
+        SELECT r.id, r.race_nr, r.datum, r.registration+0 as registration,
                {convert_utf8_field('a.name')} as areal_name,
                (SELECT COUNT(*) FROM fuj_jmlp_race_registration rr WHERE rr.race_id = r.id) as registration_count
         FROM fuj_jmlp_race r

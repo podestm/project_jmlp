@@ -25,7 +25,8 @@ def get_races_for_timekeeper(
     vyřazení ze startky (nedorazili) se do něj nezapočítávají.
     """
     query = text(f"""
-        SELECT r.id, r.race_nr, r.datum, r.closed, r.registration, r.season_id, r.is_live,
+        SELECT r.id, r.race_nr, r.datum, r.closed+0 as closed,
+               r.registration+0 as registration, r.season_id, r.is_live,
                {convert_utf8_field('a.name')} as areal_name,
                (SELECT COUNT(*) FROM fuj_jmlp_race_registration rr WHERE rr.race_id = r.id) as reg_count,
                (SELECT COUNT(*) FROM fuj_jmlp_race_start_list sl

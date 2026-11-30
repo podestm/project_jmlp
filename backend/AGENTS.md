@@ -23,6 +23,8 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
   by single statements (e.g. `UPDATE … SET is_current = (id = :id)`) or by ordering writes so a partial
   failure is harmless.
 - **Booleans** in models use `BitBoolean` (MySQL `BIT(1)`), never `Boolean`.
+  Raw SQL must read a `BIT(1)` column as `col+0`: without it PyMySQL returns bytes and `bool(b"\x00")` is
+  true, so every race looked open in the timekeeper. New flags are `TINYINT(1)`.
 - **Legacy text**: old rows may be double-encoded UTF-8; read them through `fix_encoding()`. New text
   columns are explicitly `utf8mb4` and are read without it.
 - **Seasons**: a season runs 1 Aug – 31 Jul and its id is the **starting** year. "The current season" is
