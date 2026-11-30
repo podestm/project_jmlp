@@ -196,6 +196,9 @@ class Race(Base):
     is_live: Mapped[bool] = mapped_column(Boolean, default=False)
     # Finálový závod poháru (jen na sněhu) - sloupec "F" a poslední pravidlo shody v pořadí.
     is_final: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Nepublikovaný závod (koncept) je jen v administraci - na web ani do výběru
+    # časomíry nepatří. Sloupec je TINYINT, ne BIT, aby ho surové dotazy četly jako číslo.
+    published: Mapped[bool] = mapped_column(BitBoolean, default=True, nullable=False)
     # Hlavička výsledkové listiny - vyplňuje časoměřič před závodem.
     # Čisté utf8mb4, čte se prostým SELECTem bez fix_encoding.
     race_director: Mapped[str | None] = mapped_column(

@@ -388,7 +388,7 @@ def test_prihlaska_na_neexistujici_zavod_vrati_404(client, db):
     )
 
     assert odpoved.status_code == 404
-    assert odpoved.json()["detail"] == "Race not found"
+    assert odpoved.json()["detail"] == "Závod není zveřejněný. Vyberte závod v kalendáři."
     assert db.query(models.Racer).count() == 0
 
 

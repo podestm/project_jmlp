@@ -4,7 +4,7 @@ import styles from './OptionTile.module.css';
 
 /**
  * Zaškrtávací volba formuláře závodu v podbarvené dlaždici. tone="open"
- * přidá zelenou lištu, když je zaškrtnuto (Povolit registrace).
+ * přidá zelenou lištu, když je zaškrtnuto (Publikovat závod, Povolit registrace).
  */
 export default function OptionTile({ tone, className, ...checkboxProps }) {
   return (

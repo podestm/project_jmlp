@@ -39,7 +39,9 @@ def get_current_season_filter(db: Session) -> int:
 
     # Ověříme, že tato sezóna existuje v databázi
     result = db.execute(
-        text("SELECT COUNT(*) as count FROM fuj_jmlp_race WHERE season_id = :season_id"),
+        text(
+            "SELECT COUNT(*) as count FROM fuj_jmlp_race WHERE season_id = :season_id AND published = 1"
+        ),
         {"season_id": current_season},
     ).fetchone()
 
@@ -48,7 +50,7 @@ def get_current_season_filter(db: Session) -> int:
     else:
         # Pokud aktuální sezóna neexistuje, vezmi nejvyšší dostupnou
         result = db.execute(
-            text("SELECT MAX(season_id) as max_season FROM fuj_jmlp_race")
+            text("SELECT MAX(season_id) as max_season FROM fuj_jmlp_race WHERE published = 1")
         ).fetchone()
         return result.max_season if result.max_season else current_season
 
@@ -88,7 +90,7 @@ def list_races(
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
         {attachment_service.race_document_joins(published_only=True)}
-        WHERE r.race_nr IS NOT NULL
+        WHERE r.race_nr IS NOT NULL AND r.published = 1
     """
 
     # Přidáme filtry
@@ -155,7 +157,7 @@ def get_live_race_status(response: Response, db: Session = Depends(get_db)):
                CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
-        WHERE r.is_live = 1
+        WHERE r.is_live = 1 AND r.published = 1
         LIMIT 1
     """)
     ).fetchone()
@@ -249,7 +251,7 @@ def get_race(race_id: int, db: Session = Depends(get_db)):
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
         {attachment_service.race_document_joins(published_only=True)}
-        WHERE r.id = :race_id
+        WHERE r.id = :race_id AND r.published = 1
     """),
         {"race_id": race_id},
     ).fetchone()
@@ -282,6 +284,10 @@ def get_race(race_id: int, db: Session = Depends(get_db)):
 @router.get("/{race_id}/registrations")
 def get_registrations(race_id: int, db: Session = Depends(get_db)):
     """Vrátí detailní seznam všech registrovaných závodníků seskupených podle klubů"""
+    race = db.query(models.Race).filter(models.Race.id == race_id).first()
+    if not race or not race.published:
+        raise HTTPException(status_code=404, detail="Závod nebyl nalezen")
+
     result = db.execute(
         text(
             """
@@ -371,7 +377,7 @@ def get_registrations(race_id: int, db: Session = Depends(get_db)):
 def _race_document_response(race_id: int, role: str, missing_detail: str, db: Session):
     """Stažení dokumentu závodu (propozice / výsledky) - veřejně."""
     race = db.query(models.Race).filter(models.Race.id == race_id).first()
-    if not race:
+    if not race or not race.published:
         raise HTTPException(status_code=404, detail="Závod nebyl nalezen")
 
     file_record = attachment_service.race_document_file(db, race_id, role)

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import RaceDetail from './RaceDetail.jsx';
@@ -107,7 +107,7 @@ describe('RaceDetail', () => {
     );
   });
 
-  it('uzavřená registrace bez přihlášených nabídne, co dělat dál', async () => {
+  it('closed registration shows only the notice, without further offers', async () => {
     mockApi(
       { ...RACE, registration: false },
       {
@@ -118,11 +118,10 @@ describe('RaceDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('Na tento závod se teď přihlásit nedá')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Přihlásit' })).toHaveAttribute(
-      'href',
-      '/zavod/8#prihlaska',
-    );
     expect(await screen.findByText('Seznam se ukáže s otevřením přihlášek')).toBeInTheDocument();
+    expect(screen.queryByText('Co můžete udělat teď')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Přihlásit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Kontakty' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Přihlásit závodníka' })).not.toBeInTheDocument();
   });
 
@@ -161,5 +160,25 @@ describe('RaceDetail', () => {
     renderDetail();
     expect(await screen.findByText('Závod se nepodařilo načíst')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Zkusit znovu' })).toBeInTheDocument();
+  });
+
+  it('shows that the race is gone after it was unpublished while the tab was hidden', async () => {
+    const setHidden = (hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    mockApi(RACE);
+    renderDetail();
+    await screen.findByRole('heading', { level: 1, name: /Kohoutovice/ });
+
+    setHidden(true);
+    mockApi(null);
+    vi.setSystemTime(new Date('2026-09-23T13:00:00'));
+    setHidden(false);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { level: 1, name: /Kohoutovice/ })).toBeNull(),
+    );
+    delete document.hidden;
   });
 });

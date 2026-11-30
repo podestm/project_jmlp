@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { AdminAPI, adminAuthHeaders } from '../config/api.js';
 import { getSeasonIdForRace, formatSeason, generateRaceNumber } from '../utils/season.js';
+import { isPublished } from '../utils/races.js';
 import { useCurrentSeason } from './useCurrentSeason.js';
 import { useRevalidateOnFocus } from './useRevalidateOnFocus.js';
 import { deleteRaceConfirm } from '../components/admin/Races/dialogs/deleteRaceConfirm.jsx';
@@ -28,6 +29,7 @@ export const useRaceManagement = ({ confirm } = {}) => {
     registration: true,
     race_method_id: 1, // 1 = závod na sněhu (default), 2 = suchý slalom
     is_final: false, // finále poháru - jen závod na sněhu
+    published: true, // false = koncept jen v administraci
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -236,6 +238,7 @@ export const useRaceManagement = ({ confirm } = {}) => {
       registration: true,
       race_method_id: 1,
       is_final: false,
+      published: true,
     });
     setEditingRace(null);
     setArealSearch('');
@@ -257,6 +260,7 @@ export const useRaceManagement = ({ confirm } = {}) => {
       registration: race.registration,
       race_method_id: race.race_method_id || 1,
       is_final: Boolean(race.is_final),
+      published: isPublished(race),
     });
 
     // Set areál and organizer names for autocomplete display

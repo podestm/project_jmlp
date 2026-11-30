@@ -23,6 +23,8 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
   by single statements (e.g. `UPDATE … SET is_current = (id = :id)`) or by ordering writes so a partial
   failure is harmless.
 - **Booleans** in models use `BitBoolean` (MySQL `BIT(1)`), never `Boolean`.
+  Raw SQL must read a `BIT(1)` column as `col+0`: without it PyMySQL returns bytes and `bool(b"\x00")` is
+  true, so every race looked open in the timekeeper. New flags are `TINYINT(1)`.
 - **Legacy text**: old rows may be double-encoded UTF-8; read them through `fix_encoding()`. New text
   columns are explicitly `utf8mb4` and are read without it.
 - **Seasons**: a season runs 1 Aug – 31 Jul and its id is the **starting** year. "The current season" is
@@ -34,6 +36,14 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
 - **Auth**: one JWT for admin and timekeeper. Every new
   admin route lives under `routers/admin/` so it inherits the role check; public routes must filter
   unpublished records (posts, attachments): a draft must not be reachable by id. Add a test for it.
+- **Draft races** (`fuj_jmlp_race.published = 0`) exist only in the admin: every public query over races
+  filters `published = 1` (tests: `test_race_published.py`). The timekeeper list and by-id
+  endpoints never filter: the race picker hides drafts (`visibleRaces`), because only the notebook knows
+  whether it holds a selection or unsent times for one. Rolling back past this column exposes every draft.
+  A published race with a start list or a results document cannot become a draft (409, `race_publication.py`).
+- **Registration import** (`services/registration_import.py`) reads exactly the columns the export writes
+  (shared `CSV_COLUMNS`). It never creates or edits a racer: an unmatched row is reported, because a typo
+  would become a duplicate child in the registry. Without `dry_run=false` it writes nothing.
 - **Timekeeper mutations** accept `X-Idempotency-Key` and must return the stored response on replay;
   start-list writes carry `base_revision` and answer 409 on a stale revision. Never drop either.
 

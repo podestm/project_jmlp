@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { formatLoss, hasAnyResult, sharedRanks } from './resultsView.js';
+import { formatLoss, hasAnyResult, missingRacesText, sharedRanks } from './resultsView.js';
+
+describe('missingRacesText', () => {
+  it('is empty when no race is missing', () => {
+    expect(missingRacesText([])).toBeNull();
+  });
+
+  it('names an unpublished race separately from a race without results', () => {
+    const text = missingRacesText([
+      { race_nr: 'JMLP2026-01', datum: '2026-10-03', published: true },
+      { race_nr: 'JMLP2026-02', datum: null, published: false },
+    ]);
+
+    expect(text).toMatch(/bez výsledků v aplikaci: JMLP2026-01 \(.+\)\./);
+    expect(text).toContain('V pořadí chybí nepublikované závody: JMLP2026-02.');
+  });
+});
 
 describe('výsledky v časomíře', () => {
   it('ztráta: vítěz, plus na vítěze, bez času pomlčka', () => {

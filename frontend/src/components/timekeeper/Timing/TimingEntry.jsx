@@ -12,6 +12,7 @@ import {
   remapEntriesInState,
   renameKey,
 } from '../../../offline/offlineEntries.js';
+import { getLocalRaceIds } from '../../../offline/localRaces.js';
 import { loadTimingDrafts } from '../../../offline/timingDrafts.js';
 import { useTimingDrafts } from '../useTimingDrafts.js';
 import { useInboxEvents } from '../useInboxEvents.js';
@@ -21,6 +22,7 @@ import { mergeRestoredDrafts } from '../timingRules.js';
 import { forgetWriter, markWriterAlive, WRITER_HEARTBEAT_MS } from '../writerPresence.js';
 import { activeEntries, groupEntriesByCategory } from '../startListHelpers.js';
 import { formatDateLong } from '../../../utils/date.js';
+import { visibleRaces } from '../TimekeeperDashboard/dashboard.js';
 import PdfPreviewModal from '../PdfPreviewModal.jsx';
 import TimekeeperMessage from '../TimekeeperMessage.jsx';
 import TkPage from '../frame/TkPage/TkPage.jsx';
@@ -63,6 +65,7 @@ export default function TimingEntry() {
   const { confirm, confirmElement } = useConfirm();
 
   const [races, setRaces] = useState([]);
+  const [localRaceIds, setLocalRaceIds] = useState(null);
   const [selectedRaceId, setSelectedRaceId] = useState(readSelectedRaceId);
   const [startList, setStartList] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -222,6 +225,7 @@ export default function TimingEntry() {
   const loadRaces = async () => {
     try {
       const data = await TimekeeperAPI.get('/api/timekeeper/races');
+      setLocalRaceIds(await getLocalRaceIds().catch(() => null));
       setRaces(data);
     } catch (err) {
       console.error('Failed to load races:', err);
@@ -596,7 +600,7 @@ export default function TimingEntry() {
             onChange={(e) => setSelectedRaceId(e.target.value)}
           >
             <option value="">— Vyberte závod —</option>
-            {races.map((race) => (
+            {visibleRaces(races, { selectedId: selectedRaceId, localRaceIds }).map((race) => (
               <option key={race.id} value={race.id}>
                 {race.race_nr || `#${race.id}`} — {race.areal_name || '?'} (
                 {formatDateLong(race.datum)})

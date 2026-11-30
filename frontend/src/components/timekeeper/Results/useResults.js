@@ -5,9 +5,9 @@ import { pdfErrorMessage } from '../../../pdf/pdfmake.js';
 import { dropRaceSnapshot } from '../../../offline/startListCache.js';
 import { clearTimingDrafts } from '../../../offline/timingDrafts.js';
 import { useSyncStatus } from '../../../offline/useSyncStatus.js';
-import { formatDateLong } from '../../../utils/date.js';
 import { readSelectedRaceId } from '../frame/selectedRace.js';
 import { clearResultsConfirm, publishConfirm } from './resultsDialogs.jsx';
+import { missingRacesText } from './resultsView.js';
 
 /**
  * Data a akce obrazovky Výsledky (TkVysledky): načtení výsledků vybraného
@@ -173,15 +173,8 @@ export function useResults({ confirm }) {
     if (!selectedRace?.season_id) return;
     try {
       const standings = await pdf.generateStandings({ seasonId: selectedRace.season_id });
-      const missing = standings?.races_without_results || [];
-      if (missing.length) {
-        setMessage({
-          type: 'warning',
-          text: `V pořadí chybí závody bez výsledků v aplikaci: ${missing
-            .map((race) => `${race.race_nr} (${formatDateLong(race.datum)})`)
-            .join(', ')}.`,
-        });
-      }
+      const text = missingRacesText(standings?.races_without_results || []);
+      if (text) setMessage({ type: 'warning', text });
     } catch (err) {
       reportPdfError(err);
     }

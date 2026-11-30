@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = { get: vi.fn(), put: vi.fn() };
 vi.mock('../../../config/timekeeperApi.js', () => ({ TimekeeperAPI: api }));
 
+const getLocalRaceIds = vi.fn();
+vi.mock('../../../offline/localRaces.js', () => ({ getLocalRaceIds: () => getLocalRaceIds() }));
+
 const { default: TimekeeperDashboard } = await import('./TimekeeperDashboard.jsx');
 const { SELECTED_RACE_KEY } = await import('../frame/selectedRace.js');
 
@@ -62,6 +65,7 @@ beforeEach(() => {
   localStorage.clear();
   api.get.mockReset().mockResolvedValue(RACES);
   api.put.mockReset().mockResolvedValue({});
+  getLocalRaceIds.mockReset().mockResolvedValue(new Set());
 });
 
 describe('výběr závodu', () => {
@@ -103,6 +107,62 @@ describe('výběr závodu', () => {
     expect(live).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(live);
     expect(api.put).toHaveBeenCalledWith('/api/timekeeper/races/1/live', {});
+  });
+
+  it.each([
+    ['upcoming', 7],
+    ['past', -7],
+  ])('marks an unpublished %s race and offers it no live broadcast', async (_, offsetDays) => {
+    api.get.mockResolvedValue([
+      { ...RACES[0], datum: iso(offsetDays), published: false, has_start_list: true },
+    ]);
+
+    renderScreen();
+
+    expect(await screen.findByText('Nepublikováno')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ŽIVĚ/ })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Přepnout na tento závod|Otevřít/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not offer a draft nobody works on', async () => {
+    api.get.mockResolvedValue([{ ...RACES[0], published: false }]);
+
+    renderScreen();
+
+    expect(await screen.findByText('Žádné závody v aktuální sezóně')).toBeInTheDocument();
+  });
+
+  it('keeps offering the selected race after it was unpublished', async () => {
+    localStorage.setItem(SELECTED_RACE_KEY, '2');
+    api.get.mockResolvedValue([{ ...RACES[0], published: false }]);
+
+    renderScreen();
+
+    expect(await screen.findByRole('button', { name: /Pokračovat v měření/ })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Kraví hora' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the notebook holds its data', () => Promise.resolve(new Set(['2']))],
+    ['local data cannot be read', () => Promise.reject(new Error('IndexedDB'))],
+  ])('keeps offering an unpublished race when %s', async (_, readLocalRaceIds) => {
+    getLocalRaceIds.mockImplementation(readLocalRaceIds);
+    api.get.mockResolvedValue([{ ...RACES[0], published: false }]);
+
+    renderScreen();
+
+    expect(await screen.findByRole('article', { name: 'Kraví hora' })).toBeInTheDocument();
+  });
+
+  it('keeps the live broadcast for a race cached before the server sent the flag', async () => {
+    api.get.mockResolvedValue([RACES[0]]);
+
+    renderScreen();
+
+    expect(await screen.findByRole('button', { name: /Spustit přenos ŽIVĚ/ })).toBeInTheDocument();
+    expect(screen.queryByText('Nepublikováno')).toBeNull();
   });
 
   it('chyba načtení a prázdná sezóna', async () => {

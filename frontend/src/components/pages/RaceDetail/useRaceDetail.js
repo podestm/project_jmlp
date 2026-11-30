@@ -4,7 +4,7 @@ import { useRevalidateOnFocus } from '../../../hooks/useRevalidateOnFocus.js';
 /**
  * Závod pro detail. status: loading | notFound (404 – špatný odkaz) |
  * error (server neodpověděl – zkusit znovu) | ready. Obnova po návratu do
- * záložky jde potichu a chybou nepřepíše detail, který už je vidět.
+ * záložky jde potichu a výpadkem nepřepíše detail, který už je vidět.
  */
 export function useRaceDetail(raceId) {
   const [race, setRace] = useState(null);
@@ -16,7 +16,8 @@ export function useRaceDetail(raceId) {
       try {
         const response = await fetch(`/races/${raceId}`);
         if (response.status === 404) {
-          if (!silent) setStatus('notFound');
+          // I při tiché obnově: závod byl mezitím stažený z webu.
+          setStatus('notFound');
           return;
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -6,6 +6,10 @@
   background: var(--ms-surface-card);
 }
 
+.card[data-draft] {
+  border-left-color: var(--ms-line);
+}
+
 .card[data-open] {
   border-left-color: var(--ms-open);
 }

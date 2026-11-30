@@ -1,14 +1,15 @@
 import csv
 import io
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ... import auth, models
+from ... import auth, models, schemas
 from ...database import get_db
-from ...utils import category_display_name, csv_safe
+from ...services import registration_import as import_service
+from ...utils import category_display_name, csv_safe, fix_encoding
 
 router = APIRouter(tags=["admin-registrations"])
 
@@ -125,23 +126,21 @@ def export_race_registrations_csv(
 
     # Generate CSV content
     output = io.StringIO()
-    writer = csv.writer(output, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+    writer = csv.writer(output, delimiter=import_service.CSV_DELIMITER, quoting=csv.QUOTE_MINIMAL)
 
     # Write header
-    writer.writerow(
-        ["jmeno", "prijmeni", "sex", "rocnik_narozeni", "oddil", "body_jmlp", "id_slcr"]
-    )
+    writer.writerow(import_service.CSV_COLUMNS)
 
     # Write data rows
     for row in result:
         sex_letter = "M" if row.sex == 1 else "Z"  # Convert 1/2 to M/Z
-        club_name = row.clubName or ""
+        club_name = fix_encoding(row.clubName) or ""
         id_slcr = row.idSlcr or ""
 
         writer.writerow(
             [
-                csv_safe(row.firstName),
-                csv_safe(row.lastName),
+                csv_safe(fix_encoding(row.firstName)),
+                csv_safe(fix_encoding(row.lastName)),
                 sex_letter,
                 row.birthYear or "",
                 csv_safe(club_name),
@@ -157,11 +156,44 @@ def export_race_registrations_csv(
     race_number = race.race_nr or f"zavod_{race_id}"
     filename = f"registrace_{race_number}.csv"
 
-    # Encode as Windows-1250 for Excel compatibility with Czech characters
-
-    # Return CSV as download
+    # Znak mimo cp1250 (cizí jméno) nesmí shodit export celého závodu.
     return Response(
-        content=csv_content.encode("cp1250"),
+        content=csv_content.encode("cp1250", errors="replace"),
         media_type="text/csv; charset=windows-1250",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/races/{race_id}/registrations/import", response_model=schemas.RegistrationImportResult
+)
+def import_race_registrations(
+    race_id: int,
+    file: UploadFile = File(...),
+    dry_run: bool = Query(default=True, description="Jen spočítat výsledek, nic nezapsat"),
+    current_admin: models.AdminUser = Depends(auth.get_current_admin),
+    db: Session = Depends(get_db),
+) -> schemas.RegistrationImportResult:
+    """Převezme přihlášky z CSV ve tvaru exportu přihlášek (i do konceptu)."""
+    race = db.query(models.Race).filter(models.Race.id == race_id).first()
+    if not race:
+        raise HTTPException(status_code=404, detail="Závod nenalezen")
+
+    content = file.file.read(import_service.MAX_FILE_BYTES + 1)
+    try:
+        rows = import_service.parse_registrations_csv(content)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    report = import_service.import_registrations(db, race_id, rows, dry_run=dry_run)
+    return schemas.RegistrationImportResult(
+        dry_run=dry_run,
+        registered=[{"line": row.line, "label": row.label} for row in report.registered],
+        already_registered=[
+            {"line": row.line, "label": row.label} for row in report.already_registered
+        ],
+        rejected=[
+            {"line": row.line, "label": row.label, "reason": reason}
+            for row, reason in report.rejected
+        ],
     )

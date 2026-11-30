@@ -31,6 +31,12 @@ export const registrationState = (race, today = startOfToday()) => {
   return 'closed';
 };
 
+/**
+ * Je závod publikovaný? Jen výslovné false je koncept: časomíra může číst
+ * seznam z offline keše uložené dřív, než server příznak začal posílat.
+ */
+export const isPublished = (race) => race?.published !== false;
+
 /** Odznak stavu: text (nese význam), tón odznaku a lišty řádku. */
 export const REGISTRATION_STATE = {
   open: { label: 'Registrace otevřena', badge: 'open', bar: 'open', icon: 'check' },

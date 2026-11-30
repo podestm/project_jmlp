@@ -1,3 +1,4 @@
+import { isPublished } from '../../../utils/races.js';
 import { Alert, Icon } from '../../ms/index.js';
 import styles from './resultsDialogs.module.css';
 
@@ -39,13 +40,15 @@ export const publishConfirm = ({ target, fileName, race }) => {
       icon: 'upload',
     };
   }
+  const raceNr = race?.race_nr ? ` ${race.race_nr}` : '';
   return {
     title: 'Publikovat výsledkovou listinu?',
     message: (
       <>
         <p>
-          Listina se připojí k závodu{race?.race_nr ? ` ${race.race_nr}` : ''}, hned je vidět na
-          webu a nahradí dosud publikovanou.
+          {isPublished(race)
+            ? `Listina se připojí k závodu${raceNr}, hned je vidět na webu a nahradí dosud publikovanou.`
+            : `Listina se připojí k závodu${raceNr} a nahradí dosud publikovanou. Na webu bude vidět až po publikování závodu.`}
         </p>
         {fileName && <FileCard fileName={fileName} detail="Celková výsledková listina" />}
       </>

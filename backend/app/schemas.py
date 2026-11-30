@@ -152,6 +152,8 @@ class Race(BaseModel):
     registrations_count: int | None = None
     is_live: bool = False
     is_final: bool = False
+    published: bool = True
+    has_start_list: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -385,6 +387,24 @@ def _empty_to_none(v):
     return v
 
 
+class RegistrationImportRow(BaseModel):
+    line: int
+    label: str
+
+
+class RegistrationImportRejectedRow(RegistrationImportRow):
+    reason: str
+
+
+class RegistrationImportResult(BaseModel):
+    """Výsledek importu přihlášek; při dry_run to, co by se stalo."""
+
+    dry_run: bool
+    registered: list[RegistrationImportRow]
+    already_registered: list[RegistrationImportRow]
+    rejected: list[RegistrationImportRejectedRow]
+
+
 # Race management schemas
 class RaceCreate(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -402,6 +422,7 @@ class RaceCreate(BaseModel):
     season_id: int | None = None  # Will be auto-generated
     closed: bool = False
     is_final: bool = False
+    published: bool = True
 
     @field_validator(
         "areal_id",
@@ -432,6 +453,7 @@ class RaceUpdate(BaseModel):
     season_id: int | None = None
     closed: bool | None = None
     is_final: bool | None = None
+    published: bool | None = None
 
     @field_validator(
         "areal_id",

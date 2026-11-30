@@ -9,9 +9,12 @@ import {
   LoadingState,
   Tooltip,
 } from '../../ms/index.js';
+import { useConfirm } from '../../../hooks/useConfirm.jsx';
+import { isPublished } from '../../../utils/races.js';
 import AdminPage from '../frame/AdminPage/AdminPage.jsx';
 import RaceInfo from '../shared/RaceInfo/RaceInfo.jsx';
 import { raceSubtitle } from '../shared/raceText.js';
+import { ImportButton } from './ImportButton/ImportButton.jsx';
 import RegistrationFilters from './RegistrationFilters/RegistrationFilters.jsx';
 import RegistrationList from './RegistrationList/RegistrationList.jsx';
 import RegistrationStats from './RegistrationStats/RegistrationStats.jsx';
@@ -28,6 +31,7 @@ import {
   registrationStats,
 } from './registrations.js';
 import { useAdminRaceRegistrations } from './useAdminRaceRegistrations.js';
+import { useRegistrationImport } from './useRegistrationImport.jsx';
 
 /** Seznam přihlášených podle filtru a řazení; prázdný filtr řekne proč. */
 function RegistrationsBody({ registrations }) {
@@ -73,16 +77,19 @@ function RegistrationsBody({ registrations }) {
 
 /**
  * Přihlášky k závodu (AdminPrihlasky, AdminMobilPrihlasky): karta závodu,
- * počty, filtr a seznam přihlášených po klubech. Jen ke čtení – export CSV
- * a registrace se ovládají ve správě závodů.
+ * počty, filtr a seznam přihlášených po klubech. Import CSV převezme přihlášky
+ * z exportu jiného závodu; export a registrace se ovládají ve správě závodů.
  */
 export default function RaceRegistrations() {
   const { raceId } = useParams();
-  const { race, registrations, loading, error } = useAdminRaceRegistrations(raceId);
+  const { race, registrations, loading, error, reload } = useAdminRaceRegistrations(raceId);
+  const { confirm, confirmElement } = useConfirm();
+  const csvImport = useRegistrationImport({ raceId, race, confirm, onImported: reload });
   const stats = useMemo(() => registrationStats(registrations), [registrations]);
 
   const actions = (
     <>
+      {race && <ImportButton busy={csvImport.busy} onFile={csvImport.importFile} />}
       <Tooltip text="Ve správě závodů">
         <ButtonLink to="/admin/races" size="sm" icon="download">
           Export CSV
@@ -111,9 +118,15 @@ export default function RaceRegistrations() {
             size="lg"
             meta={[race.race_nr, raceSubtitle(race)].filter(Boolean).join(' · ')}
             aside={
-              <Badge tone={race.registration ? 'open' : 'neutral'} size="sm">
-                {race.registration ? 'Registrace otevřená' : 'Registrace uzavřená'}
-              </Badge>
+              isPublished(race) ? (
+                <Badge tone={race.registration ? 'open' : 'neutral'} size="sm">
+                  {race.registration ? 'Registrace otevřená' : 'Registrace uzavřená'}
+                </Badge>
+              ) : (
+                <Badge size="sm" icon="pencil">
+                  Koncept
+                </Badge>
+              )
             }
           />
         )}
@@ -134,7 +147,18 @@ export default function RaceRegistrations() {
       meta={loading ? null : raceMeta(race, raceId)}
       actions={actions}
     >
+      {csvImport.message && (
+        <Alert
+          type={csvImport.message.type}
+          title={csvImport.message.title}
+          compact
+          onDismiss={csvImport.clearMessage}
+        >
+          {csvImport.message.body}
+        </Alert>
+      )}
       {content()}
+      {confirmElement}
     </AdminPage>
   );
 }

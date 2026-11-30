@@ -17,6 +17,17 @@ Template:
 
 ---
 
+## 2026-11-30 — Draft races, registration import, race flags (ADM-02, ADM-03)
+- Done: BIT(1) race flags read with +0 (timekeeper and dashboard showed every race as open); draft races
+  (`fuj_jmlp_race.published`, migration 018); CSV import of registrations in the export format; export reads
+  legacy names through fix_encoding; "Co můžete udělat teď" removed from a closed race (owner's request).
+- Verified: verify full in a clean clone with the locked dependencies; every draft filter checked by
+  mutation. Reviewed by code-reviewer, offline-auditor and design-reviewer. Not tried in a browser.
+- Next: batch times for a start-list row that no longer exists are dropped with 200 (`timing.py` `save_times`)
+  — the offline queue marks them done; needs its own feature before the first race. Then HAR-04.
+- Blocked / decisions needed: `PUT /races/{id}/live` is a toggle without an idempotency key (sync protocol,
+  ask first). Rolling production back past migration 018 makes drafts public.
+
 ## 2026-11-07 — Formatters enforced (code-style rules)
 - Done: Prettier 3.3.3 + Ruff 0.6.9 configured as in .claude/rules; one-off reformat (5438527) and Ruff safe
   fixes (9e0bbd3), both in .git-blame-ignore-revs; remaining 25 findings fixed by hand (exception chaining,

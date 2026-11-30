@@ -39,7 +39,11 @@ def get_dashboard_stats(
 
     open_registrations = (
         db.query(func.count(models.Race.id))
-        .filter(models.Race.registration == True, models.Race.closed == False)
+        .filter(
+            models.Race.registration == True,
+            models.Race.closed == False,
+            models.Race.published == True,
+        )
         .scalar()
         or 0
     )
@@ -85,12 +89,12 @@ def get_dashboard_stats(
 
     # --- Nadcházející závod ---
     upcoming_race_query = text(f"""
-        SELECT r.id, r.race_nr, r.datum, r.registration, r.closed,
+        SELECT r.id, r.race_nr, r.datum, r.registration+0 as registration,
                {convert_utf8_field('a.name')} as areal_name,
                (SELECT COUNT(*) FROM fuj_jmlp_race_registration rr WHERE rr.race_id = r.id) as registration_count
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
-        WHERE r.datum >= :today AND r.closed = 0
+        WHERE r.datum >= :today AND r.closed = 0 AND r.published = 1
         ORDER BY r.datum ASC
         LIMIT 1
     """)

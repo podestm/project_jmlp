@@ -8,6 +8,7 @@ import {
   Table,
   TableScroll,
 } from '../../../ms/index.js';
+import { isPublished } from '../../../../utils/races.js';
 import RaceDocuments from '../RaceDocuments/RaceDocuments.jsx';
 import { raceSubtitle } from '../../shared/raceText.js';
 import styles from './RaceTable.module.css';
@@ -47,6 +48,11 @@ export default function RaceTable({ races, onEdit, onToggleRegistration, onDownl
                   {race.is_final && (
                     <Badge tone="dry" size="sm">
                       Finále
+                    </Badge>
+                  )}
+                  {!isPublished(race) && (
+                    <Badge size="sm" icon="pencil">
+                      Koncept
                     </Badge>
                   )}
                 </span>

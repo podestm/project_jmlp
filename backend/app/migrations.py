@@ -1304,6 +1304,23 @@ def _m_drop_actual_numbers(conn):
         logger.info("Migrace: fuj_jmlp_race_start_list.race_number_actual zrušen")
 
 
+# --------------------------------------------------------------------------
+# 018 - publikování závodu
+#
+# Závod se připravuje v administraci a na web jde až po publikování. Závody,
+# které už v databázi jsou, zůstávají veřejné (DEFAULT 1).
+# --------------------------------------------------------------------------
+def _m_race_published(conn):
+    if not _table_exists(conn, "fuj_jmlp_race"):
+        return
+    if _column_exists(conn, "fuj_jmlp_race", "published"):
+        return
+    conn.execute(
+        text("ALTER TABLE fuj_jmlp_race ADD COLUMN published TINYINT(1) NOT NULL DEFAULT 1")
+    )
+    logger.info("Migrace: fuj_jmlp_race.published")
+
+
 MIGRATIONS = (
     _m_legacy_schema,
     _m_registration_club_request_note,
@@ -1324,6 +1341,7 @@ MIGRATIONS = (
     _m_course_length_text,
     _m_race_number_codes,
     _m_drop_actual_numbers,
+    _m_race_published,
 )
 
 

@@ -8,6 +8,7 @@ from ... import auth, models, schemas
 from ...database import get_db
 from ...models import AttachmentOwner, AttachmentRole, FileTypeEnum
 from ...services import attachments as attachment_service
+from ...services import race_publication as publication_service
 from ...services.standings import RACE_METHOD_PREP
 from ...utils import fix_encoding
 
@@ -84,6 +85,8 @@ def _build_race_dict(race: models.Race, db: Session) -> dict:
         db.query(models.Registration).filter(models.Registration.race_id == race.id).count()
     )
 
+    race_dict["has_start_list"] = publication_service.has_start_list(db, race.id)
+
     # Dokumenty závodu se čtou z příloh, ne z (dnes už nepoužívaných) sloupců.
     for field, role in RACE_DOCUMENT_ROLES.items():
         document = attachment_service.first_for_owner(
@@ -110,12 +113,14 @@ def get_races(
         SELECT r.id, r.closed+0 as closed, r.datum, r.race_nr,
                r.registration+0 as registration, r.areal_id,
                r.organizer_id, r.race_method_id, r.season_id, r.is_live+0 as is_live,
-               r.is_final+0 as is_final,
+               r.is_final+0 as is_final, r.published,
                CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name,
                CONVERT(CONVERT(o.name USING binary) USING utf8mb4) as organizer_name,
                {attachment_service.RACE_DOCUMENT_COLUMNS},
                (SELECT COUNT(*) FROM fuj_jmlp_race_registration rr WHERE rr.race_id = r.id)
-                   as registrations_count
+                   as registrations_count,
+               EXISTS (SELECT 1 FROM fuj_jmlp_race_start_list sl WHERE sl.race_id = r.id)
+                   as has_start_list
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
@@ -135,6 +140,8 @@ def get_races(
             "registration": bool(row.registration),
             "is_live": bool(row.is_live),
             "is_final": bool(row.is_final),
+            "published": bool(row.published),
+            "has_start_list": bool(row.has_start_list),
             "proposition_file_id": row.proposition_file_id,
             "results_file_id": row.results_file_id,
             "proposition_file_path": row.proposition_file_path,
@@ -262,6 +269,13 @@ def update_race(
 
     update_data = race_data.dict(exclude_unset=True)
 
+    # Před prvním zápisem: MyISAM neumí transakci a níž se zakládá areál i pořadatel.
+    if race.published and update_data.get("published") is False:
+        try:
+            publication_service.ensure_can_become_draft(db, race_id)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
     # Handle AREAL auto-create
     if "areal_name" in update_data or "areal_id" in update_data:
         areal_name = update_data.get("areal_name")
@@ -307,11 +321,17 @@ def update_race(
         field: update_data.pop(field) for field in list(RACE_DOCUMENT_ROLES) if field in update_data
     }
 
+    if update_data.get("published") is None:
+        update_data.pop("published", None)
+
     for field, value in update_data.items():
         setattr(race, field, value)
     # Finále je jen závod na sněhu - i když se závod přepne na suchý.
     if race.race_method_id == RACE_METHOD_PREP:
         race.is_final = False
+    # Nové publikování nesmí samo obnovit přenos, který nikdo nespustil.
+    if not race.published:
+        race.is_live = False
 
     db.commit()
 

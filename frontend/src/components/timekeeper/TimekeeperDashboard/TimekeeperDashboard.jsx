@@ -18,7 +18,7 @@ import TkPage from '../frame/TkPage/TkPage.jsx';
 import { readSelectedRaceId, storeSelectedRaceId } from '../frame/selectedRace.js';
 import { czechDateParts } from '../../ms/BibDate/czechDate.js';
 import { formatDateShort } from '../../../utils/date.js';
-import { splitRaces, splitRecentPast } from './dashboard.js';
+import { splitRaces, splitRecentPast, visibleRaces } from './dashboard.js';
 import PastRaceRow from './PastRaceRow.jsx';
 import RaceCard from './RaceCard.jsx';
 import { useTimekeeperRaces } from './useTimekeeperRaces.js';
@@ -30,7 +30,15 @@ import styles from './TimekeeperDashboard.module.css';
  * jako karty se živým přenosem.
  */
 export default function TimekeeperDashboard() {
-  const { races, loading, error, clearError, loadRaces, toggleLive } = useTimekeeperRaces();
+  const {
+    races: allRaces,
+    localRaceIds,
+    loading,
+    error,
+    clearError,
+    loadRaces,
+    toggleLive,
+  } = useTimekeeperRaces();
   const navigate = useNavigate();
   const currentSeason = useCurrentSeason();
   const { edition, season } = seasonInfo(currentSeason);
@@ -67,11 +75,12 @@ export default function TimekeeperDashboard() {
     );
   }
 
+  const selectedId = readSelectedRaceId();
+  const races = visibleRaces(allRaces, { selectedId, localRaceIds });
   const { upcoming, past } = splitRaces(races);
   // Starší než předchozí sezóna jen na požádání (jinak přes sto řádků).
   const { recent, older } = splitRecentPast(past, currentSeason.seasonId);
   const shownPast = showOlder ? past : recent;
-  const selectedId = readSelectedRaceId();
   const lastRace = races.find((race) => String(race.id) === String(selectedId));
 
   const rowProps = (race) => ({
