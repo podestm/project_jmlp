@@ -245,6 +245,17 @@ describe('správa závodů', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows no registration count on the option that opens registration', async () => {
+    renderScreen();
+    const table = await screen.findByRole('table', { name: 'Závody' });
+
+    await userEvent.click(within(table).getAllByRole('button', { name: 'Upravit' })[0]);
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Povolit registrace' }),
+    ).not.toHaveAccessibleDescription();
+  });
+
   it('offers a new race as published', async () => {
     renderScreen();
     await screen.findByRole('table', { name: 'Závody' });

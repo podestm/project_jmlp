@@ -11,9 +11,6 @@ import styles from './RaceForm.module.css';
 // i backend (ATTACHMENT_ROLES_BY_OWNER / ATTACHMENT_EXCLUSIVE_GROUPS).
 const RACE_ROLES = [ROLE.propozice, ROLE.vysledky, ROLE.sponzori];
 
-const registrationCount = (race) =>
-  race ? `Přihlášek: ${race.registrations_count || 0}` : undefined;
-
 /**
  * Formulář závodu (AdminZavodForm) pro založení i úpravu. Číslo a sezóna se
  * dopočítávají z data (useRaceManagement), areál a pořadatel jsou volný text
@@ -170,7 +167,6 @@ export default function RaceForm({
               <OptionTile
                 tone="open"
                 label="Povolit registrace"
-                description={registrationCount(editingRace)}
                 checked={Boolean(formData.registration)}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, registration: e.target.checked }))
