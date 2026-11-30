@@ -1,4 +1,5 @@
-import { Badge, BibDate, Button, ButtonLink, Icon, Switch } from '../../../ms/index.js';
+import { Badge, BibDate, Button, ButtonLink, Cluster, Icon, Switch } from '../../../ms/index.js';
+import { isPublished } from '../../../../utils/races.js';
 import { raceSubtitle } from '../../shared/raceText.js';
 import { registrationsWord } from '../raceList.js';
 import styles from './RaceCard.module.css';
@@ -9,6 +10,7 @@ import styles from './RaceCard.module.css';
  * který je řečen i textem u přepínače.
  */
 export default function RaceCard({ race, onEdit, onToggleRegistration, onDownloadCsv }) {
+  const published = isPublished(race);
   const count = race.registrations_count || 0;
   const docs = [race.proposition_file_id && 'propozice', race.results_file_id && 'výsledky'].filter(
     Boolean,
@@ -17,7 +19,8 @@ export default function RaceCard({ race, onEdit, onToggleRegistration, onDownloa
   return (
     <article
       className={styles.card}
-      data-open={race.registration || undefined}
+      data-open={(published && race.registration) || undefined}
+      data-draft={!published || undefined}
       aria-label={race.areal_name || race.race_nr}
     >
       <div className={styles.head}>
@@ -30,10 +33,19 @@ export default function RaceCard({ race, onEdit, onToggleRegistration, onDownloa
             {' · '}
             {docs.length > 0 ? `${docs.join(' a ')} nahrané` : 'bez dokumentů'}
           </span>
-          {race.is_final && (
-            <Badge tone="dry" size="sm">
-              Finále
-            </Badge>
+          {(race.is_final || !published) && (
+            <Cluster gap={2}>
+              {race.is_final && (
+                <Badge tone="dry" size="sm">
+                  Finále
+                </Badge>
+              )}
+              {!published && (
+                <Badge size="sm" icon="pencil">
+                  Koncept
+                </Badge>
+              )}
+            </Cluster>
           )}
         </span>
         <span className={styles.count}>

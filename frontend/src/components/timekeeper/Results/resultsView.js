@@ -1,5 +1,32 @@
 // Výsledky v časomíře (TkVysledky): čisté funkce nad seřazenými řádky
 // z rankEntriesByTime. Pořadí samo počítá utils/results.js.
+import { formatDateLong } from '../../../utils/date.js';
+import { isPublished } from '../../../utils/races.js';
+
+/**
+ * Upozornění, které závody v pořadí poháru chybí a proč; null = nechybí žádný.
+ * Koncept výsledky má, jen se nepočítá, dokud ho admin nepublikuje – obsluha
+ * by jinak hledala ztracené časy.
+ */
+export const missingRacesText = (missing) => {
+  const list = (races) =>
+    races
+      .map((race) =>
+        race.datum ? `${race.race_nr} (${formatDateLong(race.datum)})` : race.race_nr,
+      )
+      .join(', ');
+  const drafts = missing.filter((race) => !isPublished(race));
+  const withoutResults = missing.filter(isPublished);
+  return (
+    [
+      withoutResults.length > 0 &&
+        `V pořadí chybí závody bez výsledků v aplikaci: ${list(withoutResults)}.`,
+      drafts.length > 0 && `V pořadí chybí nepublikované závody: ${list(drafts)}.`,
+    ]
+      .filter(Boolean)
+      .join(' ') || null
+  );
+};
 
 /** Ztráta na vítěze „+0.52“; vítěz „vítěz“, bez času pomlčka. */
 export const formatLoss = (entry) => {

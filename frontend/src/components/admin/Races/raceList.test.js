@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { listSummary, orderLabel, seasonMeta, seasonOptionLabel } from './raceList.js';
+import {
+  isPublicationLocked,
+  listSummary,
+  orderLabel,
+  seasonMeta,
+  seasonOptionLabel,
+} from './raceList.js';
 
 describe('texty obrazovky Závody', () => {
   it('souhrn nad seznamem skloňuje', () => {
@@ -8,6 +14,29 @@ describe('texty obrazovky Závody', () => {
     );
     expect(listSummary([])).toBe('0 závodů · 0 s otevřenou registrací');
     expect(listSummary([{ registration: false }])).toBe('1 závod · 0 s otevřenou registrací');
+  });
+
+  it('counts drafts apart and never as open for registration', () => {
+    expect(
+      listSummary([
+        { registration: true, published: true },
+        { registration: true, published: false },
+      ]),
+    ).toBe('2 závody · 1 s otevřenou registrací · 1 koncept');
+  });
+
+  it.each([
+    ['a start list', { published: true, has_start_list: true }, true],
+    ['results', { published: true, results_file_id: 3 }, true],
+    ['only a race notice', { published: true, proposition_file_id: 5 }, false],
+    ['nothing yet', { published: true, has_start_list: false }, false],
+  ])('a published race with %s: locked for drafting = %j → %s', (_, race, locked) => {
+    expect(isPublicationLocked(race)).toBe(locked);
+  });
+
+  it('never locks a draft or a new race', () => {
+    expect(isPublicationLocked({ published: false, has_start_list: true })).toBe(false);
+    expect(isPublicationLocked(null)).toBe(false);
   });
 
   it('sezóna a pořadí závodu', () => {

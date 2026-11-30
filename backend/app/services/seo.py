@@ -158,7 +158,7 @@ _RACE_SQL = f"""
     LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
     LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
     {attachment_service.race_document_joins(published_only=True)}
-    WHERE r.race_nr IS NOT NULL
+    WHERE r.race_nr IS NOT NULL AND r.published = 1
 """
 
 

@@ -112,7 +112,7 @@ def get_public_standings(season_id: int, db: Session = Depends(get_db)) -> dict[
 
     document = _season_payload(season, db)
     final = bool(document and document["final_results"] == 1)
-    data = standings_service.season_standings(db, season_id, final=final)
+    data = standings_service.season_standings(db, season_id, final=final, published_only=True)
 
     return {
         "season_id": season_id,

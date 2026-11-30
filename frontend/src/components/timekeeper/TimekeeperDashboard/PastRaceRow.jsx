@@ -1,4 +1,5 @@
 import { Badge, BibDate, Button, DataRow } from '../../ms/index.js';
+import { isPublished } from '../../../utils/races.js';
 import LiveToggle from './LiveToggle.jsx';
 import styles from './PastRaceRow.module.css';
 
@@ -28,7 +29,11 @@ export default function PastRaceRow({ race, selected, onSelect, onToggleLive }) 
               Vybráno
             </Badge>
           )}
-          <LiveToggle size="sm" live={race.is_live} onToggle={() => onToggleLive(race.id)} />
+          {isPublished(race) ? (
+            <LiveToggle size="sm" live={race.is_live} onToggle={() => onToggleLive(race.id)} />
+          ) : (
+            <Badge size="sm">Nepublikováno</Badge>
+          )}
           <Button size="sm" iconEnd="arrow-right" onClick={() => onSelect(race.id)}>
             Otevřít
           </Button>

@@ -1,4 +1,5 @@
 import { Icon } from '../../../ms/index.js';
+import { isPublished } from '../../../../utils/races.js';
 import RaceInfo from '../../shared/RaceInfo/RaceInfo.jsx';
 import { raceSubtitle } from '../../shared/raceText.js';
 import { registrationsWord } from '../raceList.js';
@@ -34,10 +35,12 @@ export default function DeleteRaceMessage({ race }) {
             Všech {count} {registrationsWord(count)} i startovní listina.
           </li>
         )}
-        <li>
-          <Icon name="globe" size={18} />
-          Závod v kalendáři webu.
-        </li>
+        {isPublished(race) && (
+          <li>
+            <Icon name="globe" size={18} />
+            Závod v kalendáři webu.
+          </li>
+        )}
         {hasDocuments && (
           <li>
             <Icon name="unlink" size={18} />

@@ -23,14 +23,19 @@ def get_races_for_timekeeper(
 
     `start_list_count` počítá jen závodníky, kteří na startovce opravdu jsou -
     vyřazení ze startky (nedorazili) se do něj nezapočítávají.
+
+    Nepublikované závody jsou v seznamu také a skrývá je až výběr závodu v časomíře:
+    jen notebook ví, jestli k nim nemá vybraný závod nebo neodeslaná data.
     """
     query = text(f"""
         SELECT r.id, r.race_nr, r.datum, r.closed+0 as closed,
-               r.registration+0 as registration, r.season_id, r.is_live,
+               r.registration+0 as registration, r.season_id, r.is_live, r.published,
                {convert_utf8_field('a.name')} as areal_name,
                (SELECT COUNT(*) FROM fuj_jmlp_race_registration rr WHERE rr.race_id = r.id) as reg_count,
                (SELECT COUNT(*) FROM fuj_jmlp_race_start_list sl
-                WHERE sl.race_id = r.id AND sl.excluded = 0) as start_list_count
+                WHERE sl.race_id = r.id AND sl.excluded = 0) as start_list_count,
+               EXISTS (SELECT 1 FROM fuj_jmlp_race_start_list sl
+                       WHERE sl.race_id = r.id) as has_start_list
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         ORDER BY r.datum DESC
@@ -46,9 +51,11 @@ def get_races_for_timekeeper(
             "registration": bool(row.registration),
             "season_id": row.season_id,
             "is_live": bool(row.is_live),
+            "published": bool(row.published),
             "areal_name": fix_encoding(row.areal_name) if row.areal_name else None,
             "reg_count": row.reg_count,
             "start_list_count": row.start_list_count,
+            "has_start_list": bool(row.has_start_list),
         }
         for row in rows
     ]
@@ -62,11 +69,16 @@ def toggle_race_live(
 ):
     """Toggle live status for a race. Only one race can be live at a time."""
     current = db.execute(
-        text("SELECT is_live FROM fuj_jmlp_race WHERE id = :id"), {"id": race_id}
+        text("SELECT is_live, published FROM fuj_jmlp_race WHERE id = :id"), {"id": race_id}
     ).fetchone()
 
     if not current:
         raise HTTPException(status_code=404, detail="Race not found")
+
+    # Přepnutí mohlo čekat v offline frontě a dorazit až po odpublikování. Nic nemění
+    # (přenos konceptu by ukončil přenos jiného závodu) a není to chyba, která by frontu zastavila.
+    if not current.published and not current.is_live:
+        return {"is_live": False, "race_id": race_id}
 
     new_val = 0 if bool(current.is_live) else 1
 

@@ -58,8 +58,11 @@ def _apply_sex_correction(racer: models.Racer, sex: int | None) -> None:
 def create_registration(payload: schemas.RegistrationCreate, db: Session = Depends(get_db)):
     # ensure race exists and is open
     race = db.query(models.Race).filter(models.Race.id == payload.race_id).first()
-    if not race:
-        raise HTTPException(status_code=404, detail="Race not found")
+    if not race or not race.published:
+        raise HTTPException(
+            status_code=404,
+            detail="Závod není zveřejněný. Vyberte závod v kalendáři.",
+        )
     if not race.registration:
         raise HTTPException(status_code=400, detail="Registration is closed for this race")
 

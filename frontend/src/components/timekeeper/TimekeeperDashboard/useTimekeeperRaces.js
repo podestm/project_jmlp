@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { getLocalRaceIds } from '../../../offline/localRaces.js';
 import { TimekeeperAPI } from '../../../config/timekeeperApi.js';
 
 /**
@@ -7,6 +8,7 @@ import { TimekeeperAPI } from '../../../config/timekeeperApi.js';
  */
 export const useTimekeeperRaces = () => {
   const [races, setRaces] = useState([]);
+  const [localRaceIds, setLocalRaceIds] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -14,6 +16,7 @@ export const useTimekeeperRaces = () => {
     try {
       setLoading(true);
       const data = await TimekeeperAPI.get('/api/timekeeper/races');
+      setLocalRaceIds(await getLocalRaceIds().catch(() => null));
       setRaces(data);
       setError('');
     } catch (err) {
@@ -41,5 +44,13 @@ export const useTimekeeperRaces = () => {
     [loadRaces],
   );
 
-  return { races, loading, error, clearError: () => setError(''), loadRaces, toggleLive };
+  return {
+    races,
+    localRaceIds,
+    loading,
+    error,
+    clearError: () => setError(''),
+    loadRaces,
+    toggleLive,
+  };
 };

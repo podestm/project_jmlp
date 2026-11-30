@@ -258,7 +258,7 @@ def season_finished(db: Session, season_id: int) -> bool:
         text("""
         SELECT 1 FROM fuj_jmlp_race r
         JOIN fuj_jmlp_race_start_list sl ON sl.race_id = r.id
-        WHERE r.season_id = :season AND r.is_final = 1
+        WHERE r.season_id = :season AND r.is_final = 1 AND r.published = 1
           AND (sl.time_sum IS NOT NULL OR sl.dnf = 1 OR sl.dsq = 1)
         LIMIT 1
     """),
@@ -267,8 +267,27 @@ def season_finished(db: Session, season_id: int) -> bool:
     return row is not None
 
 
+def _has_result(ranked: Any) -> bool:
+    """False = bez výsledku (nestartoval, DNS)."""
+    return ranked.rank is not None or ranked.status in ("DSQ", "DNF")
+
+
+def _missing_race(race: models.Race) -> dict[str, Any]:
+    return {
+        "id": race.id,
+        "race_nr": race.race_nr,
+        "datum": race.datum.isoformat() if race.datum else None,
+        "published": race.published,
+    }
+
+
 def season_standings(
-    db: Session, season_id: int, final: bool = False, today: date | None = None
+    db: Session,
+    season_id: int,
+    final: bool = False,
+    today: date | None = None,
+    *,
+    published_only: bool = False,
 ) -> dict[str, Any]:
     """Pořadí poháru za sezónu po kategoriích (final = celkové výsledky).
 
@@ -276,14 +295,16 @@ def season_standings(
     Závody, které už proběhly, ale výsledky v aplikaci nemají (měřené jen
     v LiZe), se vrátí zvlášť - pořadí bez nich není úplné a obrazovka na to
     musí upozornit.
+
+    Nepublikovaný závod se do pořadí nepočítá ani v časomíře: její PDF se zveřejňuje
+    a lišilo by se od webu. Časomíře se aspoň ohlásí mezi chybějícími, pokud už má
+    výsledky; `published_only` (web) o něm mlčí úplně.
     """
     today = today or date.today()
-    races = (
-        db.query(models.Race)
-        .filter(models.Race.season_id == season_id)
-        .order_by(models.Race.datum, models.Race.id)
-        .all()
-    )
+    races_query = db.query(models.Race).filter(models.Race.season_id == season_id)
+    if published_only:
+        races_query = races_query.filter(models.Race.published == True)
+    races = races_query.order_by(models.Race.datum, models.Race.id).all()
 
     columns: list[SeasonRace] = []
     missing: list[dict[str, Any]] = []
@@ -300,11 +321,20 @@ def season_standings(
         for row in race_rows:
             by_category.setdefault(row.cat_id or 0, []).append(row)
 
+        if not race.published:
+            if any(
+                _has_result(ranked)
+                for category_rows in by_category.values()
+                for ranked in results_service.rank_category(category_rows)
+            ):
+                missing.append(_missing_race(race))
+            continue
+
         results_found = False
         for cat_id, category_rows in by_category.items():
             for ranked in results_service.rank_category(category_rows):
-                if ranked.rank is None and ranked.status not in ("DSQ", "DNF"):
-                    continue  # bez výsledku (nestartoval, DNS)
+                if not _has_result(ranked):
+                    continue
                 results_found = True
                 source = ranked.row
                 category_names[cat_id] = (
@@ -334,9 +364,7 @@ def season_standings(
             columns.append(season_race)
             last_race_with_results = race
         elif race.datum and race.datum <= today:
-            missing.append(
-                {"id": race.id, "race_nr": race.race_nr, "datum": race.datum.isoformat()}
-            )
+            missing.append(_missing_race(race))
 
     rank_map = (
         category_order_service.category_rank_map(last_race_with_results, db)

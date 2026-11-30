@@ -1,6 +1,24 @@
 // Výběr závodu časomíry (TkVyberZavodu): čisté funkce nad GET /api/timekeeper/races.
-import { raceDate, startOfToday } from '../../../utils/races.js';
+import { isPublished, raceDate, startOfToday } from '../../../utils/races.js';
 import { seasonIdForDate } from '../../../utils/season.js';
+
+/**
+ * Závody, které výběr nabídne: publikované a z nepublikovaných jen ty, které
+ * někdo už připravuje nebo měří (startovka, vybraný závod, data v notebooku).
+ *
+ * @param {object[]} races
+ * @param {{selectedId: string, localRaceIds: Set<string>|null}} context
+ *   localRaceIds null = lokální data nejdou přečíst, raději se neskryje nic
+ */
+export const visibleRaces = (races, { selectedId, localRaceIds }) =>
+  races.filter(
+    (race) =>
+      isPublished(race) ||
+      race.has_start_list ||
+      String(race.id) === String(selectedId) ||
+      localRaceIds === null ||
+      localRaceIds.has(String(race.id)),
+  );
 
 /**
  * Nadcházející (od dneška včetně, nejbližší první) a proběhlé závody

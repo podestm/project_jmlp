@@ -30,7 +30,7 @@ def build_live_payload(db: Session) -> dict | None:
                CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
-        WHERE r.is_live = 1
+        WHERE r.is_live = 1 AND r.published = 1
         LIMIT 1
     """)
     ).fetchone()

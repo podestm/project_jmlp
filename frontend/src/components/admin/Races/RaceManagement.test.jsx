@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
+const mockPut = vi.fn();
 const mockDelete = vi.fn();
 const mockPublicGet = vi.fn();
 vi.mock('../../../config/api.js', () => ({
   AdminAPI: {
     get: (...args) => mockGet(...args),
     post: (...args) => mockPost(...args),
-    put: vi.fn(),
+    put: (...args) => mockPut(...args),
     delete: (...args) => mockDelete(...args),
   },
   adminAuthHeaders: () => ({}),
@@ -70,6 +71,7 @@ describe('správa závodů', () => {
     vi.setSystemTime(new Date('2026-10-11T12:00:00'));
     mockGet.mockReset().mockResolvedValue(RACES);
     mockPost.mockReset().mockResolvedValue({});
+    mockPut.mockReset().mockResolvedValue({});
     mockDelete.mockReset().mockResolvedValue({});
     // Bez odpovědi serveru platí sezóna podle data.
     resetCurrentSeason();
@@ -179,6 +181,77 @@ describe('správa závodů', () => {
     expect(finale).toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Suchý slalom' }));
     expect(screen.queryByRole('checkbox', { name: 'Finále poháru' })).not.toBeInTheDocument();
+  });
+
+  it('marks a draft and links its documents to the file, not the public address', async () => {
+    mockGet.mockResolvedValue([
+      { ...RACES[0], published: false, proposition_file_path: 'uploads/documents/a.pdf' },
+      RACES[1],
+    ]);
+    renderScreen();
+
+    const table = await screen.findByRole('table', { name: 'Závody' });
+
+    expect(within(table).getAllByText('Koncept')).toHaveLength(1);
+    expect(within(table).getByRole('link', { name: 'Propozice' })).toHaveAttribute(
+      'href',
+      '/uploads/documents/a.pdf',
+    );
+  });
+
+  it('publishes a draft from the form', async () => {
+    mockGet.mockResolvedValue([{ ...RACES[0], published: false }]);
+    renderScreen();
+    const table = await screen.findByRole('table', { name: 'Závody' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Upravit' }));
+    const publish = screen.getByRole('checkbox', { name: 'Publikovat závod' });
+    expect(publish).not.toBeChecked();
+
+    await userEvent.click(publish);
+    await userEvent.click(screen.getByRole('button', { name: 'Aktualizovat' }));
+
+    expect(mockPut).toHaveBeenCalledWith(
+      '/api/admin/races/7',
+      expect.objectContaining({ published: true }),
+    );
+  });
+
+  it('locks publishing of a race that already has a start list', async () => {
+    mockGet.mockResolvedValue([{ ...RACES[0], published: true, has_start_list: true }]);
+    renderScreen();
+    const table = await screen.findByRole('table', { name: 'Závody' });
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Upravit' }));
+
+    const publish = screen.getByRole('checkbox', { name: /Publikovat závod/ });
+    expect(publish).toBeChecked();
+    expect(publish).toBeDisabled();
+    expect(screen.getByText('Závod má startovku nebo výsledky')).toBeInTheDocument();
+  });
+
+  it('shows why the server refused to turn the race into a draft', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGet.mockResolvedValue([{ ...RACES[0], published: true }]);
+    mockPut.mockRejectedValue(new Error('Závod má startovní listinu nebo výsledky.'));
+    renderScreen();
+    const table = await screen.findByRole('table', { name: 'Závody' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Upravit' }));
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Publikovat závod' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aktualizovat' }));
+
+    expect(
+      await screen.findByText('Závod má startovní listinu nebo výsledky.'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers a new race as published', async () => {
+    renderScreen();
+    await screen.findByRole('table', { name: 'Závody' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nový závod' }));
+
+    expect(screen.getByRole('checkbox', { name: 'Publikovat závod' })).toBeChecked();
   });
 
   it('smazání se zeptá, vyjmenuje přihlášky a po Zrušit nic nesmaže', async () => {

@@ -4,7 +4,7 @@ import { Badge, BibDate, Button, Field, IconButton, Input, Paska } from '../../.
 import DeleteZone from '../DeleteZone/DeleteZone.jsx';
 import OptionTile from '../OptionTile/OptionTile.jsx';
 import SuggestField from '../SuggestField/SuggestField.jsx';
-import { orderLabel } from '../raceList.js';
+import { isPublicationLocked, orderLabel } from '../raceList.js';
 import styles from './RaceForm.module.css';
 
 // Závod má tyhle role dokumentů, od každé nejvýše jeden - hlídá to
@@ -40,6 +40,7 @@ export default function RaceForm({
   onClose,
   onDelete,
 }) {
+  const publicationLocked = isPublicationLocked(editingRace);
   const isDry = formData.race_method_id === 2;
   const order = editingRace && orderLabel(raceNumberPreview);
 
@@ -134,7 +135,7 @@ export default function RaceForm({
         </section>
 
         <section className={styles.section} aria-labelledby="zavod-zpusob">
-          <Paska id="zavod-zpusob">Způsob a registrace</Paska>
+          <Paska id="zavod-zpusob">Způsob, publikování a registrace</Paska>
           <div className={styles.pair}>
             <div className={styles.stack}>
               <OptionTile
@@ -157,13 +158,25 @@ export default function RaceForm({
                 />
               )}
             </div>
-            <OptionTile
-              tone="open"
-              label="Povolit registrace"
-              description={registrationCount(editingRace)}
-              checked={Boolean(formData.registration)}
-              onChange={(e) => setFormData((prev) => ({ ...prev, registration: e.target.checked }))}
-            />
+            <div className={styles.stack}>
+              <OptionTile
+                tone="open"
+                label="Publikovat závod"
+                description={publicationLocked ? 'Závod má startovku nebo výsledky' : undefined}
+                disabled={publicationLocked}
+                checked={formData.published}
+                onChange={(e) => setFormData((prev) => ({ ...prev, published: e.target.checked }))}
+              />
+              <OptionTile
+                tone="open"
+                label="Povolit registrace"
+                description={registrationCount(editingRace)}
+                checked={Boolean(formData.registration)}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, registration: e.target.checked }))
+                }
+              />
+            </div>
           </div>
         </section>
 

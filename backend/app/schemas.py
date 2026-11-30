@@ -152,6 +152,8 @@ class Race(BaseModel):
     registrations_count: int | None = None
     is_live: bool = False
     is_final: bool = False
+    published: bool = True
+    has_start_list: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -402,6 +404,7 @@ class RaceCreate(BaseModel):
     season_id: int | None = None  # Will be auto-generated
     closed: bool = False
     is_final: bool = False
+    published: bool = True
 
     @field_validator(
         "areal_id",
@@ -432,6 +435,7 @@ class RaceUpdate(BaseModel):
     season_id: int | None = None
     closed: bool | None = None
     is_final: bool | None = None
+    published: bool | None = None
 
     @field_validator(
         "areal_id",

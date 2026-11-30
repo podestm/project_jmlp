@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   czechPlural,
   defaultSeasonId,
+  isPublished,
   raceDate,
   raceMethod,
   raceOrder,
@@ -11,6 +12,17 @@ import {
 } from './races.js';
 
 const today = startOfToday(new Date('2026-10-03T15:00:00'));
+
+describe('isPublished', () => {
+  it.each([
+    [{ published: true }, true],
+    [{ published: false }, false],
+    [{}, true],
+    [null, true],
+  ])('%j → %s', (race, expected) => {
+    expect(isPublished(race)).toBe(expected);
+  });
+});
 
 describe('races', () => {
   it('stav přihlášek podle data a registrace', () => {

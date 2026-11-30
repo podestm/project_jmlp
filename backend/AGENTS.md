@@ -36,6 +36,11 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
 - **Auth**: one JWT for admin and timekeeper. Every new
   admin route lives under `routers/admin/` so it inherits the role check; public routes must filter
   unpublished records (posts, attachments): a draft must not be reachable by id. Add a test for it.
+- **Draft races** (`fuj_jmlp_race.published = 0`) exist only in the admin: every public query over races
+  filters `published = 1` (tests: `test_race_published.py`). The timekeeper list and by-id
+  endpoints never filter: the race picker hides drafts (`visibleRaces`), because only the notebook knows
+  whether it holds a selection or unsent times for one. Rolling back past this column exposes every draft.
+  A published race with a start list or a results document cannot become a draft (409, `race_publication.py`).
 - **Timekeeper mutations** accept `X-Idempotency-Key` and must return the stored response on replay;
   start-list writes carry `base_revision` and answer 409 on a stale revision. Never drop either.
 
