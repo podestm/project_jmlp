@@ -1,0 +1,19 @@
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ms-space-2);
+}
+
+.line {
+  margin: 0;
+}
+
+/* Dlouhý seznam se posouvá uvnitř, tlačítka dialogu zůstávají na dosah. */
+.rejected {
+  max-block-size: 240px;
+  margin: 0;
+  padding-inline-start: var(--ms-space-4);
+  overflow-y: auto;
+  font-size: var(--ms-fs-sm);
+  line-height: 1.45;
+}

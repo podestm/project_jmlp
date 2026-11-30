@@ -4,7 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGet = vi.fn();
-vi.mock('../../../config/api.js', () => ({ AdminAPI: { get: (...args) => mockGet(...args) } }));
+const mockUpload = vi.fn();
+vi.mock('../../../config/api.js', () => ({
+  AdminAPI: {
+    get: (...args) => mockGet(...args),
+    upload: (...args) => mockUpload(...args),
+  },
+}));
 
 const { default: RaceRegistrations } = await import('./RaceRegistrations.jsx');
 
@@ -91,6 +97,7 @@ const renderScreen = () =>
 describe('přihlášky k závodu', () => {
   beforeEach(() => {
     mockGet.mockReset();
+    mockUpload.mockReset();
     respond(REGISTRATIONS);
   });
 
@@ -209,5 +216,108 @@ describe('přihlášky k závodu', () => {
     );
     expect(screen.queryByText('Přihlášeno celkem')).not.toBeInTheDocument();
     expect(screen.getByText('#7')).toBeInTheDocument();
+  });
+
+  describe('CSV import', () => {
+    const row = (line, label) => ({ line, label });
+    const result = (fields) => ({
+      dry_run: true,
+      registered: [],
+      already_registered: [],
+      rejected: [],
+      ...fields,
+    });
+    const REJECTED = { ...row(4, 'Neznámý Petr 2014'), reason: 'Závodník není v registru.' };
+
+    const chooseFile = async () => {
+      const file = new File(['jmeno;prijmeni'], 'registrace.csv', { type: 'text/csv' });
+      await userEvent.upload(await screen.findByLabelText('Import CSV'), file);
+      return file;
+    };
+
+    it('previews the file first and writes only after confirmation', async () => {
+      const preview = result({ registered: [row(2, 'A'), row(3, 'B')], rejected: [REJECTED] });
+      mockUpload.mockResolvedValueOnce(preview).mockResolvedValueOnce(preview);
+      renderScreen();
+
+      const file = await chooseFile();
+
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Přihlásit 2 závodníky k závodu JMLP2026-01?',
+      });
+      expect(dialog).toHaveTextContent('Řádek 4: Neznámý Petr 2014. Závodník není v registru.');
+      expect(mockUpload.mock.calls.map(([url]) => url)).toEqual([
+        '/api/admin/races/7/registrations/import?dry_run=true',
+      ]);
+
+      mockGet.mockClear();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Přihlásit' }));
+
+      expect(await screen.findByText('Přihlášeno 2 závodníky')).toBeInTheDocument();
+      expect(mockUpload).toHaveBeenCalledTimes(2);
+      const [url, formData] = mockUpload.mock.calls[1];
+      expect(url).toBe('/api/admin/races/7/registrations/import?dry_run=false');
+      expect(formData.get('file').name).toBe(file.name);
+      expect(mockGet).toHaveBeenCalledWith('/api/admin/races/7/registrations');
+      expect(screen.getByText(/Neznámý Petr 2014/)).toBeInTheDocument();
+    });
+
+    it('writes nothing when the preview is cancelled', async () => {
+      mockUpload.mockResolvedValue(result({ registered: [row(2, 'A')] }));
+      renderScreen();
+
+      await chooseFile();
+      await userEvent.click(await screen.findByRole('button', { name: 'Zrušit' }));
+
+      expect(mockUpload).toHaveBeenCalledTimes(1);
+      expect(await screen.findByLabelText('Import CSV')).toBeEnabled();
+    });
+
+    it('says when there is nobody to register instead of asking', async () => {
+      mockUpload.mockResolvedValue(result({ already_registered: [row(2, 'A')] }));
+      renderScreen();
+
+      await chooseFile();
+
+      expect(await screen.findByText('Ze souboru není koho přihlásit')).toBeInTheDocument();
+      expect(screen.getByText('Už přihlášení: 1')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('reloads the list and says that part may be written when the write fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockUpload
+        .mockResolvedValueOnce(result({ registered: [row(2, 'A')] }))
+        .mockRejectedValueOnce(new Error('API Error: 504'));
+      renderScreen();
+
+      await chooseFile();
+      const confirm = await screen.findByRole('button', { name: 'Přihlásit' });
+      mockGet.mockClear();
+      await userEvent.click(confirm);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Spusťte ho znovu');
+      expect(mockGet).toHaveBeenCalledWith('/api/admin/races/7/registrations');
+    });
+
+    it('shows why the server refused the file', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockUpload.mockRejectedValue(
+        Object.assign(new Error('API Error: 400'), { detail: 'Soubor není export přihlášek.' }),
+      );
+      renderScreen();
+
+      await chooseFile();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Soubor není export přihlášek.');
+    });
+  });
+
+  it('marks a draft instead of showing its registration state', async () => {
+    respond(REGISTRATIONS, { ...RACE, published: false });
+    renderScreen();
+
+    expect(await screen.findByText('Koncept')).toBeInTheDocument();
+    expect(screen.queryByText('Registrace otevřená')).toBeNull();
   });
 });

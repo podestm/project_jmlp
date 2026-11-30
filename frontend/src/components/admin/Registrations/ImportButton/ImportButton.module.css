@@ -1,0 +1,16 @@
+.button {
+  position: relative;
+}
+
+/* Skrytý výběr souboru přes celé tlačítko – klik i klávesnice jdou na input. */
+.file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.button:focus-within {
+  outline: var(--ms-focus-width) solid var(--ms-focus-color);
+  outline-offset: var(--ms-focus-offset);
+}

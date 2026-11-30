@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AdminAPI } from '../../../config/api.js';
 
-/** Závod a jeho přihlášky – načtené najednou, při změně závodu znovu. */
+/**
+ * Závod a jeho přihlášky – načtené najednou, při změně závodu znovu.
+ * reload obnoví přihlášky bez přepnutí obrazovky do načítání.
+ */
 export function useAdminRaceRegistrations(raceId) {
   const [race, setRace] = useState(null);
   const [registrations, setRegistrations] = useState([]);
@@ -28,5 +31,15 @@ export function useAdminRaceRegistrations(raceId) {
     load();
   }, [raceId]);
 
-  return { race, registrations, loading, error };
+  const reload = useCallback(async () => {
+    try {
+      setRegistrations(await AdminAPI.get(`/api/admin/races/${raceId}/registrations`));
+      setError(null);
+    } catch (err) {
+      console.error('Error loading race registrations:', err);
+      setError(err.message);
+    }
+  }, [raceId]);
+
+  return { race, registrations, loading, error, reload };
 }

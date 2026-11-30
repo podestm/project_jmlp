@@ -387,6 +387,24 @@ def _empty_to_none(v):
     return v
 
 
+class RegistrationImportRow(BaseModel):
+    line: int
+    label: str
+
+
+class RegistrationImportRejectedRow(RegistrationImportRow):
+    reason: str
+
+
+class RegistrationImportResult(BaseModel):
+    """Výsledek importu přihlášek; při dry_run to, co by se stalo."""
+
+    dry_run: bool
+    registered: list[RegistrationImportRow]
+    already_registered: list[RegistrationImportRow]
+    rejected: list[RegistrationImportRejectedRow]
+
+
 # Race management schemas
 class RaceCreate(BaseModel):
     model_config = ConfigDict(extra="ignore")

@@ -41,6 +41,9 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
   endpoints never filter: the race picker hides drafts (`visibleRaces`), because only the notebook knows
   whether it holds a selection or unsent times for one. Rolling back past this column exposes every draft.
   A published race with a start list or a results document cannot become a draft (409, `race_publication.py`).
+- **Registration import** (`services/registration_import.py`) reads exactly the columns the export writes
+  (shared `CSV_COLUMNS`). It never creates or edits a racer: an unmatched row is reported, because a typo
+  would become a duplicate child in the registry. Without `dry_run=false` it writes nothing.
 - **Timekeeper mutations** accept `X-Idempotency-Key` and must return the stored response on replay;
   start-list writes carry `base_revision` and answer 409 on a stale revision. Never drop either.
 
