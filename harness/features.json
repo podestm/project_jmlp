@@ -221,7 +221,9 @@
       "acceptance": [
         "Admin creates, edits and deletes races, categories, clubs and racers",
         "Editing a racer's birth year recomputes the category",
-        "Club requests from the public form can be approved or rejected"
+        "Club requests from the public form can be approved or rejected",
+        "A race can be prepared as a draft: it exists only in the admin, and public pages and the timekeeper's race picker hide it",
+        "A published race with a start list or results cannot become a draft"
       ],
       "checks": [
         "backend/app/tests/test_admin_crud.py",
@@ -230,12 +232,13 @@
         "frontend/src/components/admin/Categories/",
         "frontend/src/components/admin/Clubs/",
         "frontend/src/components/admin/Racers/",
-        "frontend/src/components/admin/ClubRequests/"
+        "frontend/src/components/admin/ClubRequests/",
+        "backend/app/tests/test_race_published.py"
       ],
       "e2e": [],
       "status": "passing",
       "verified": {
-        "at": "2026-11-07",
+        "at": "2026-11-30",
         "by": "harness/verify.sh full"
       }
     },
@@ -244,16 +247,18 @@
       "area": "admin",
       "title": "Registrations overview",
       "acceptance": [
-        "Admin sees and edits registrations per race and exports them"
+        "Admin sees and edits registrations per race and exports them",
+        "Admin imports registrations into a race from the CSV another race exports, after a preview; unmatched rows are reported"
       ],
       "checks": [
         "backend/app/tests/test_registration.py",
-        "frontend/src/components/admin/Registrations/"
+        "frontend/src/components/admin/Registrations/",
+        "backend/app/tests/test_registration_import.py"
       ],
       "e2e": [],
       "status": "passing",
       "verified": {
-        "at": "2026-11-07",
+        "at": "2026-11-30",
         "by": "harness/verify.sh full"
       }
     },
