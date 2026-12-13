@@ -92,6 +92,17 @@ class ClubCreate(BaseModel):
     name: str
 
 
+class PublicContact(BaseModel):
+    name: str
+    position: str | None
+    email: str
+
+
+class PublicContacts(BaseModel):
+    officials: list[PublicContact]
+    clubs: list[PublicContact]
+
+
 class CategoryBase(BaseModel):
     name: str
     display_name: str | None = None  # zobrazovaný název ("Myšáci dívky")

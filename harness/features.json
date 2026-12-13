@@ -307,6 +307,23 @@
       }
     },
     {
+      "id": "ADM-06",
+      "area": "admin",
+      "title": "Contacts and bulk e-mail from the admin",
+      "acceptance": [
+        "The Kontakty page reads the committee and clubs from the database (GET /contacts); migration 019 seeds the previously hardcoded list",
+        "Admin adds, edits and removes contacts",
+        "Admin sends an e-mail to selected contacts (all, clubs, committee) after a test send to themselves; each send is logged"
+      ],
+      "checks": [
+        "backend/app/tests/test_contacts.py",
+        "frontend/src/components/pages/Contacts/"
+      ],
+      "e2e": [],
+      "status": "todo",
+      "notes": "Step 1 (contacts in DB) done 2026-12-13. Step 3 needs an SMTP mailbox on jmlp.cz (Forpsi), credentials set by the owner in .env."
+    },
+    {
       "id": "TK-01",
       "area": "timekeeper",
       "title": "Start list and bib numbers",

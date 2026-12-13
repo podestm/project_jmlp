@@ -17,6 +17,17 @@ Template:
 
 ---
 
+## 2026-12-13 — Contacts in the database (ADM-06 step 1); post image header
+- Done: migration 019 `fuj_jmlp_contact` seeded with the former hardcoded Kontakty list; public
+  `GET /contacts` (nginx + vite proxy); Kontakty page loads it with loading/error states. Earlier today:
+  BibDate shows day + month only (no year, no weekday in `row`); post image "Nahoře" is honoured on the
+  home page and renders as a 100 px cropped header (owner's requests). `.deploy-allow-weekend` ignored.
+- Verified: verify fast PASS; backend tests for contacts (3) on throwaway MySQL; header change checked in a
+  browser on the test instance before the 100 px crop (the crop itself not yet seen in a browser).
+- Next: ADM-06 step 2 (admin CRUD for contacts), step 3 (bulk e-mail) needs an SMTP mailbox on jmlp.cz.
+- Blocked / decisions needed: /opt/jmlp is the production checkout — work in a separate clone; twice today
+  someone left local changes there that blocked the deploy.
+
 ## 2026-12-13 — BibDate without the year (owner's request)
 - Done: BibDate `table`/`list` show only the month ("led", not "led 27" — read as 27 January); the year
   follows from the season. Screen readers keep the full date. `yearShort` removed (no other consumer).

@@ -1321,6 +1321,101 @@ def _m_race_published(conn):
     logger.info("Migrace: fuj_jmlp_race.published")
 
 
+# --------------------------------------------------------------------------
+# 019 - kontakty (výbor a kluby)
+#
+# Stránka Kontakty měla seznam natvrdo ve frontendu; z databáze ho půjde
+# spravovat v administraci a posílat na něj hromadné e-maily. Výchozí obsah
+# je přesně to, co web do té doby zveřejňoval.
+# --------------------------------------------------------------------------
+INITIAL_CONTACTS = (
+    {
+        "kind": "official",
+        "name": "Roman Keznikl",
+        "position": "Komisař soutěže",
+        "email": "rk@rkak.cz",
+    },
+    {
+        "kind": "official",
+        "name": "Renata Podešťová",
+        "position": "Soutěžní výbor",
+        "email": "rpodestova@seznam.cz",
+    },
+    {
+        "kind": "official",
+        "name": "Marketa Slováčková",
+        "position": "Soutěžní výbor",
+        "email": "marketa@freeskiacademy.net",
+    },
+    *(
+        {"kind": "club", "name": name, "position": None, "email": email}
+        for name, email in (
+            ("SKI KLUB JUNIOR BRNO", "roman.keznikl@rkak.cz"),
+            ("SKI SKOL BRNO", "zelena.andrea@gmail.com"),
+            ("SKI TEAM HODONÍN", "lada.zitka@centrum.cz"),
+            ("Ski klub Hlinsko", "ski.hlinsko@centrum.cz"),
+            ("SKI klub Hluboká", "petra.novot@tiscali.cz"),
+            ("Ski klub VICTORIA Brno", "milenabogalkova@gmail.com"),
+            ("TJ SOKOL Předklášteří", "aivankova@volny.cz"),
+            ("SK Nové Město na Moravě", "lp.nmnm@gmail.com"),
+            ("FreeSki Academy Brno", "marketa@freeskiacademy.net"),
+            ("TJ Sport Nemčičky", "tj@sportnemcicky.cz"),
+            ("Lyžařský klub Trhová Kamenice", "petr.makovsky@seznam.cz"),
+            ("Lyžák Junior", "info@lyzak.cz"),
+            ("TJ SPORT BRNO", "j.toral@seznam.cz"),
+            ("OK Ski Pardubice", "info@okski.cz"),
+            ("KSL BTL KROMĚŘÍŽ", "btl@volny.cz"),
+            ("Ski Klub Velké Meziřičí", "ivos@skivm.cz"),
+            ("SKP Kometa Brno", "brozek@mapei.cz"),
+            ("HB Ski Team", "hajnystudio@gmail.com"),
+            ("SK Meteor Brno", "skmeteor@seznam.cz"),
+            ("SKI Třebíč", "ski.trebic@seznam.cz"),
+            ("TJ Sokol Blansko", "tisk@adagma.cz"),
+            ("Ski Klub Olešnice", "skiklub@ski-areal.cz"),
+            ("SKI KLUB Hranice", "skipotstat@skipotstat.cz"),
+            ("SKIEUR Brno", "karel.aujesky@seznam.cz"),
+            ("Potštejnský Racing", "potstejnsky@seznam.cz"),
+        )
+    ),
+)
+
+
+def _m_contacts(conn):
+    if _table_exists(conn, "fuj_jmlp_contact"):
+        return
+    # Naplnit pod dočasným jménem a pak atomicky přejmenovat: CREATE TABLE se
+    # commitne hned, a kdyby INSERT spadl, zůstala by veřejná stránka prázdná.
+    conn.execute(text("DROP TABLE IF EXISTS fuj_jmlp_contact_new"))
+    conn.execute(
+        text("""
+        CREATE TABLE fuj_jmlp_contact_new (
+          id         BIGINT       NOT NULL AUTO_INCREMENT,
+          kind       VARCHAR(16)  NOT NULL,
+          name       VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+          position   VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+          email      VARCHAR(191) NOT NULL,
+          sort_order INT          NOT NULL DEFAULT 0,
+          created_at DATETIME     NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME     NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          KEY ix_contact_kind (kind, sort_order)
+        ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    )
+    conn.execute(
+        text("""
+        INSERT INTO fuj_jmlp_contact_new (kind, name, position, email, sort_order)
+        VALUES (:kind, :name, :position, :email, :sort_order)
+    """),
+        [
+            {**contact, "sort_order": order}
+            for order, contact in enumerate(INITIAL_CONTACTS, start=1)
+        ],
+    )
+    conn.execute(text("RENAME TABLE fuj_jmlp_contact_new TO fuj_jmlp_contact"))
+    logger.info("Migrace: fuj_jmlp_contact, kontaktů: %s", len(INITIAL_CONTACTS))
+
+
 MIGRATIONS = (
     _m_legacy_schema,
     _m_registration_club_request_note,
@@ -1342,6 +1437,7 @@ MIGRATIONS = (
     _m_race_number_codes,
     _m_drop_actual_numbers,
     _m_race_published,
+    _m_contacts,
 )
 
 
