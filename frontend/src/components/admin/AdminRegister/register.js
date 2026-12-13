@@ -6,7 +6,15 @@ export const EMPTY_REGISTER_FORM = {
   confirmPassword: '',
   full_name: '',
   is_active: true,
+  // Bez předvolby: backend jinak tiše založí časoměřiče a správce se pak
+  // nepřihlásí do administrace. Roli musí zakládající vybrat vědomě.
+  role: '',
 };
+
+export const ROLE_OPTIONS = [
+  { value: 'admin', label: 'Správce' },
+  { value: 'timekeeper', label: 'Časoměřič' },
+];
 
 /** Chyby formuláře podle pole ({} = v pořádku). */
 export const validateRegisterForm = (formData) => {
@@ -23,5 +31,7 @@ export const validateRegisterForm = (formData) => {
     errors.confirmPassword = 'Hesla se neshodují';
 
   if (!formData.full_name.trim()) errors.full_name = 'Jméno je povinné';
+  if (!ROLE_OPTIONS.some((option) => option.value === formData.role))
+    errors.role = 'Vyberte roli účtu.';
   return errors;
 };

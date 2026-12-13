@@ -32,6 +32,7 @@ export function useAdminRegister() {
         password: formData.password,
         full_name: formData.full_name,
         is_active: formData.is_active,
+        role: formData.role,
       });
       setSuccess(true);
       setFormData(EMPTY_REGISTER_FORM);

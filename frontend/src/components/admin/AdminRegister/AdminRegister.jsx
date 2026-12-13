@@ -1,10 +1,19 @@
-import { Alert, Button, Checkbox, Field, Input, PasswordInput } from '../../ms/index.js';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  PasswordInput,
+  RadioTiles,
+} from '../../ms/index.js';
 import AdminPage from '../frame/AdminPage/AdminPage.jsx';
+import { ROLE_OPTIONS } from './register.js';
 import { useAdminRegister } from './useAdminRegister.js';
 import styles from './AdminRegister.module.css';
 
 /**
- * Nový správce: formulář pro založení účtu administrátora. Seznam účtů
+ * Nový účet: formulář pro založení účtu správce nebo časoměřiče. Seznam účtů
  * z návrhu (AdminUcty) backend neumí, proto jen formulář.
  */
 export default function AdminRegister() {
@@ -13,25 +22,20 @@ export default function AdminRegister() {
 
   return (
     <AdminPage
-      title="Nový správce"
+      title="Nový účet"
       actions={
         <Button size="sm" icon="arrow-left" onClick={reg.goBack}>
           Zpět
         </Button>
       }
     >
-      <form
-        className={styles.form}
-        onSubmit={reg.handleSubmit}
-        noValidate
-        aria-label="Nový správce"
-      >
+      <form className={styles.form} onSubmit={reg.handleSubmit} noValidate aria-label="Nový účet">
         {reg.success && (
           <Alert
             type="success"
             compact
             autoDismissDelay={0}
-            title="Administrátor byl úspěšně zaregistrován! Přesměrování…"
+            title="Účet byl založen. Přesměrování…"
           />
         )}
         {errors.submit && (
@@ -71,13 +75,21 @@ export default function AdminRegister() {
             onChange={(e) => reg.setField('confirmPassword', e.target.value)}
           />
         </Field>
+        <RadioTiles
+          label="Role"
+          required
+          options={ROLE_OPTIONS}
+          value={formData.role}
+          onChange={(role) => reg.setField('role', role)}
+          error={errors.role}
+        />
         <Checkbox
           label="Aktivní účet"
           checked={formData.is_active}
           onChange={(e) => reg.setField('is_active', e.target.checked)}
         />
         <Button type="submit" variant="primary" icon="user-plus" busy={reg.loading} block>
-          {reg.loading ? 'Registruji…' : 'Registrovat administrátora'}
+          {reg.loading ? 'Zakládám…' : 'Založit účet'}
         </Button>
       </form>
     </AdminPage>

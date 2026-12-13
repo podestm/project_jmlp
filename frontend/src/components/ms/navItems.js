@@ -59,7 +59,7 @@ export const adminNav = [
   { to: '/admin/clubs', label: 'Kluby', icon: 'building', group: 'settings' },
   { to: '/admin/contacts', label: 'Kontakty', icon: 'mail', group: 'settings' },
   { to: '/admin/categories', label: 'Kategorie', icon: 'tag', group: 'settings' },
-  { to: '/admin/register', label: 'Nový správce', icon: 'user-plus', group: 'settings' },
+  { to: '/admin/register', label: 'Nový účet', icon: 'user-plus', group: 'settings' },
 ];
 
 // Časomíra v pořadí závodního dne (TkPrehled), za oddělovačem obecné
