@@ -17,6 +17,16 @@ Template:
 
 ---
 
+## 2026-12-13 — Contacts admin (ADM-06 step 2)
+- Done: /api/admin/contacts CRUD (kind official|club, e-mail shape check, new contact at the end of its
+  group); admin screen Kontakty (settings group) with a table per group, dialog, delete with confirm.
+  `backend/smtp.example` lists the SMTP variables for step 3 (Forpsi, info@jmlp.cz).
+- Verified: verify fast PASS; backend contact tests 11/11; admin Contacts vitest 7/7.
+- Next: step 3 — bulk e-mail; the SMTP variables go into the server's .env and into the production compose
+  `environment:` (owner edits both; agents may not touch the prod compose). The test instance must never
+  get them: it holds a copy of the real contacts.
+- Blocked / decisions needed: none.
+
 ## 2026-12-13 — Contacts in the database (ADM-06 step 1); post image header
 - Done: migration 019 `fuj_jmlp_contact` seeded with the former hardcoded Kontakty list; public
   `GET /contacts` (nginx + vite proxy); Kontakty page loads it with loading/error states. Earlier today:
