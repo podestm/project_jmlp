@@ -29,7 +29,15 @@ from .routers.timekeeper import router as timekeeper_router
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="JMLP API", redirect_slashes=False)
+# Dokumentace API je vypnutá: na produkci by ukazovala celou mapu API
+# (administrace, časomíra) komukoli. Web ani žádný nástroj ji nepoužívá.
+app = FastAPI(
+    title="JMLP API",
+    redirect_slashes=False,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 @app.on_event("startup")
