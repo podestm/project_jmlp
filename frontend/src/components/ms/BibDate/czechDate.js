@@ -66,7 +66,6 @@ export const czechDateParts = (value) => {
     weekdayShort: DAYS_SHORT[date.getDay()],
     month: MONTHS[month],
     monthShort: MONTHS_SHORT[month],
-    yearShort: String(year).slice(-2),
     // Pro čtečku: „sobota 3. října 2026“.
     spoken: `${DAYS[date.getDay()]} ${day}. ${MONTHS_GENITIVE[month]} ${year}`,
   };

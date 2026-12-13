@@ -7,9 +7,10 @@ import styles from './BibDate.module.css';
  * Datum jako startovní číslo (BRIEF, signaturní prvek 2). Jedna komponenta ve
  * třech velikostech (DesignSystem):
  * - card: rámeček 96 × 108, celý den, velké číslo, celý měsíc (detail závodu)
- * - table: den zkratkou, číslo, „říj 26“ (tabulky administrace)
+ * - table: den zkratkou, číslo, „říj“ (tabulky administrace)
  * - row: číslo a zkratka dne pod ním (DataRow)
- * - list: zkratka dne, velké číslo, „říj 26“ (kalendář závodů, Zavody)
+ * - list: zkratka dne, velké číslo, „říj“ (kalendář závodů, Zavody)
+ * Rok se neukazuje: je daný sezónou a „led 27“ se četlo jako 27. ledna.
  * Popisek měsíce (u row zkratka dne) je v teplém akcentu ms-sun-ink.
  * Čtečka dostane celé datum („sobota 3. října 2026“), zkratky jsou skryté.
  */
@@ -29,9 +30,7 @@ export default function BibDate({ date, variant = 'table', className }) {
           <>
             <span className={styles.caps}>{parts.weekdayShort}</span>
             <span className={styles.number}>{parts.day}</span>
-            <span className={cx(styles.caps, styles.accent)}>
-              {parts.monthShort} {parts.yearShort}
-            </span>
+            <span className={cx(styles.caps, styles.accent)}>{parts.monthShort}</span>
           </>
         )}
         {variant === 'row' && (

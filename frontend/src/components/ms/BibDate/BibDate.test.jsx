@@ -12,7 +12,6 @@ describe('czechDateParts', () => {
       weekdayShort: 'so',
       month: 'říjen',
       monthShort: 'říj',
-      yearShort: '26',
       spoken: 'sobota 3. října 2026',
     });
   });
@@ -23,11 +22,18 @@ describe('czechDateParts', () => {
 });
 
 describe('BibDate', () => {
-  it('čtečka dostane celé datum, zkratky jsou skryté', () => {
+  it('gives screen readers the full date and hides the abbreviations', () => {
     const { container } = render(<BibDate date="2026-10-03" variant="table" />);
     expect(container.querySelector('time')).toHaveAttribute('dateTime', '2026-10-03');
     expect(screen.getByText('sobota 3. října 2026')).toHaveClass('ms-sr-only');
-    expect(screen.getByText('říj 26').closest('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(screen.getByText('říj').closest('[aria-hidden="true"]')).toBeInTheDocument();
+  });
+
+  it.each(['table', 'list'])('variant %s shows the month without the year', (variant) => {
+    render(<BibDate date="2027-01-17" variant={variant} />);
+
+    expect(screen.getByText('led')).toBeInTheDocument();
+    expect(screen.queryByText('led 27')).not.toBeInTheDocument();
   });
 
   it.each(['card', 'table', 'row', 'list'])('varianta %s vykreslí číslo dne', (variant) => {
