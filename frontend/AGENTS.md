@@ -45,7 +45,9 @@ colours or a new visual direction.
   place, `BibDate` labels, footer column headings. Never a section background or a status. Shadows only
   `--ms-shadow-raised` and `--ms-shadow-dialog`.
 - **No logo or emblem.** Identity is the cup's name in type and colour; PDF headers show only the organising
-  club's logo. Exception: favicon and app icons (`public/favicon*`, `icon-*`, `apple-touch-icon.png`).
+  club's logo. Exceptions: favicon and app icons (`public/favicon*`, `icon-*`, `apple-touch-icon.png`), and
+  the SLČR (ski federation) logo in the home hero and the site footer — the owner's request; it shows the cup
+  runs under the federation. On navy use the white version (`svaz_logo_white.png`, shield in colour).
 - **Styles only in `*.module.css`** next to the component; colours, spacing and type only via `var(--ms-*)`
   from `src/styles/ms/tokens.css` (JS mirror for Chart.js and bib colours: `components/ms/tokens.js`). The only
   global CSS is `src/styles/ms/` (tokens, self-hosted fonts, zero-specificity reset, focus, reduced motion, `.ms-sr-only`).

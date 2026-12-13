@@ -104,4 +104,18 @@ describe('Home', () => {
     expect(await screen.findByText('Závody se nepodařilo načíst')).toBeInTheDocument();
     expect(await screen.findByText('Zatím tu nejsou žádné aktuality')).toBeInTheDocument();
   });
+
+  it('shows the SLČR logo in the hero', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => json(String(url).includes('/posts/') ? POSTS : RACES)),
+    );
+    renderHome();
+
+    const hero = screen.getByRole('heading', { level: 1 }).parentElement;
+    expect(
+      within(hero).getByRole('img', { name: 'Svaz lyžařů České republiky' }),
+    ).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Jubilejní XX. sezóna JMLP začíná' });
+  });
 });

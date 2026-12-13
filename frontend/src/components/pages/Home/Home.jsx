@@ -15,6 +15,7 @@ import SeasonRaces from './SeasonRaces/SeasonRaces.jsx';
 import { useHome } from './useHome.js';
 import { usePageMeta } from '../../../hooks/usePageMeta.js';
 import { PAGE_META } from '../../../seo/pageMeta.js';
+import svazLogo from '../../../assets/images/svaz_logo_white.png';
 import styles from './Home.module.css';
 
 /** Odkaz na přihlášku: na detail otevřeného závodu, jinak do kalendáře. */
@@ -38,9 +39,13 @@ function Hero({ openRace }) {
             Kalendář sezóny
           </ButtonLink>
         </div>
-        <p className={styles.since}>
-          <span className={styles.sinceYear}>2006</span>jezdíme od roku
-        </p>
+        <img
+          src={svazLogo}
+          alt="Svaz lyžařů České republiky"
+          width="770"
+          height="679"
+          className={styles.logo}
+        />
       </Container>
     </div>
   );

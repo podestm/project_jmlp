@@ -12,12 +12,21 @@
   --ms-focus-color: var(--ms-ice);
 }
 
+/* Text vlevo, logo SLČR vpravo dole ve vlastním sloupci (návrh „staré logo
+   SLČR“), aby hrdinu nezvyšovalo. */
 .heroInner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ms-space-5);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  gap: var(--ms-space-5) 48px;
   padding-block: 52px var(--ms-space-8);
+}
+
+.eyebrow,
+.heroTitle,
+.lead,
+.heroActions {
+  grid-column: 1;
 }
 
 .eyebrow {
@@ -51,25 +60,15 @@
   padding-block-start: var(--ms-space-2);
 }
 
-.since {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: flex-end;
-  font-family: var(--ms-font-display);
-  font-size: var(--ms-fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ms-ice);
-}
-
-.sinceYear {
-  font-family: var(--ms-font-mono);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ms-on-dark);
+/* Bílá verze loga SLČR (štít v barvách) pro navy pozadí. */
+.logo {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  align-self: end;
+  justify-self: end;
+  inline-size: 198px;
+  block-size: auto;
+  opacity: 0.85;
 }
 
 .page {
@@ -108,6 +107,10 @@
 }
 
 @media (max-width: 1023.98px) {
+  .logo {
+    inline-size: 144px;
+  }
+
   .columns {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'races' 'news';
@@ -117,6 +120,7 @@
 
 @media (max-width: 767.98px) {
   .heroInner {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--ms-space-4);
     padding-block: var(--ms-space-8) var(--ms-space-6);
   }
@@ -131,11 +135,13 @@
 
   .heroActions {
     flex-direction: column;
-    align-self: stretch;
+    justify-self: stretch;
   }
 
-  .since {
-    display: none;
+  .logo {
+    grid-column: 1;
+    grid-row: auto;
+    inline-size: 88px;
   }
 
   .page {
