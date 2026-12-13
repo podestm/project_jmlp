@@ -92,3 +92,4 @@ design_modra_stopa/
 .harness/
 CLAUDE.local.md
 .claude/hooks/guard-rules.local.json
+.deploy-allow-weekend
