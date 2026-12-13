@@ -74,11 +74,11 @@
   margin-block-start: var(--ms-space-2);
 }
 
-/* Obrázek nahoře přes celou šířku karty, výška podle poměru stran. Bez
-   stropu: ten u běžné fotky 3:2 nechával po stranách šedé pruhy. Plakáty a
-   loga patří vlevo/vpravo. */
+/* Obrázek nahoře je hlavička karty: celá šířka, pevná výška, ořez (cover).
+   Loga a plakáty se oříznout nesmí - ty patří vlevo/vpravo (contain). */
 .card[data-image='top'] .image {
-  block-size: auto;
+  block-size: 100px;
+  object-fit: cover;
 }
 
 /* Obrázek vlevo / vpravo ve sloupci: 320 px u celé zprávy, 200 px na úvodu. */
