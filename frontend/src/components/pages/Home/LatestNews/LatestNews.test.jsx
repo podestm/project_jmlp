@@ -12,7 +12,7 @@ const renderNews = (posts) =>
   );
 
 describe('LatestNews', () => {
-  it('aktuality s obrázkem po straně a odkaz na starší', () => {
+  it('shows posts with their chosen image position and links to older news', () => {
     renderNews({
       status: 'ready',
       data: [
@@ -29,7 +29,7 @@ describe('LatestNews', () => {
     });
     expect(
       screen.getByRole('heading', { level: 3, name: 'Sezóna začíná' }).closest('article'),
-    ).toHaveAttribute('data-image', 'right');
+    ).toHaveAttribute('data-image', 'top');
     expect(screen.getByRole('link', { name: 'Starší zprávy →' })).toHaveAttribute(
       'href',
       '/aktuality',

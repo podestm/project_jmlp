@@ -26,11 +26,25 @@ describe('PostCard', () => {
     expect(container.querySelector('article')).toHaveAttribute('data-image', 'left');
   });
 
-  it('bez data pomlčka, na úvodu je obrázek vždy po straně', () => {
-    const { container } = render(
-      <PostCard post={{ ...POST, created_at: null, image_position: 'top' }} variant="side" />,
-    );
+  it('shows a dash when the date is missing', () => {
+    render(<PostCard post={{ ...POST, created_at: null }} variant="side" />);
+
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('keeps the image on top on the home page when the post asks for it', () => {
+    const { container } = render(
+      <PostCard post={{ ...POST, image_position: 'top' }} variant="side" />,
+    );
+
+    expect(container.querySelector('article')).toHaveAttribute('data-image', 'top');
+  });
+
+  it('puts the image on the right on the home page by default', () => {
+    const { container } = render(
+      <PostCard post={{ ...POST, image_position: null }} variant="side" />,
+    );
+
     expect(container.querySelector('article')).toHaveAttribute('data-image', 'right');
   });
 });
