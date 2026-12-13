@@ -32,6 +32,11 @@ export default defineConfig({
         target: 'http://backend:8000',
         changeOrigin: true,
       },
+      // Kontakty výboru a klubů; SPA route je /kontakty (česky)
+      '/contacts': {
+        target: 'http://backend:8000',
+        changeOrigin: true,
+      },
       // API se seznamem dokumentů; SPA route je /dokumenty (česky)
       '/documents': {
         target: 'http://backend:8000',
