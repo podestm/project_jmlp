@@ -1,4 +1,6 @@
+import re
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
@@ -101,6 +103,91 @@ class PublicContact(BaseModel):
 class PublicContacts(BaseModel):
     officials: list[PublicContact]
     clubs: list[PublicContact]
+
+
+_EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+# Délky podle sloupců fuj_jmlp_contact - delší text by MySQL odmítla až chybou 500.
+_CONTACT_TEXT_MAX = 160
+_CONTACT_EMAIL_MAX = 191
+
+
+def _clean_contact_text(value: str | None, *, required: bool) -> str | None:
+    cleaned = (value or "").strip()
+    if required and not cleaned:
+        raise ValueError("Vyplňte jméno nebo název klubu.")
+    if len(cleaned) > _CONTACT_TEXT_MAX:
+        raise ValueError(f"Text může mít nejvýš {_CONTACT_TEXT_MAX} znaků.")
+    return cleaned or None
+
+
+def _check_contact_email(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) > _CONTACT_EMAIL_MAX or not _EMAIL_SHAPE.match(cleaned):
+        raise ValueError("Zadejte e-mail ve tvaru jmeno@domena.cz.")
+    return cleaned
+
+
+class ContactCreate(BaseModel):
+    kind: Literal["official", "club"]
+    name: str
+    position: str | None = None
+    email: str
+
+    @field_validator("name")
+    @classmethod
+    def name_is_filled(cls, value: str) -> str:
+        return _clean_contact_text(value, required=True)
+
+    @field_validator("position")
+    @classmethod
+    def position_is_trimmed(cls, value: str | None) -> str | None:
+        return _clean_contact_text(value, required=False)
+
+    @field_validator("email")
+    @classmethod
+    def email_has_a_valid_shape(cls, value: str) -> str:
+        return _check_contact_email(value)
+
+
+class ContactUpdate(BaseModel):
+    kind: Literal["official", "club"] | None = None
+    name: str | None = None
+    position: str | None = None
+    email: str | None = None
+
+    @field_validator("kind", "name", "email", mode="before")
+    @classmethod
+    def required_field_is_not_cleared(cls, value):
+        # Pole jde vynechat, ale ne poslat jako null - sloupce jsou NOT NULL.
+        if value is None:
+            raise ValueError("Druh, jméno ani e-mail nejde smazat.")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def name_is_filled(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_contact_text(value, required=True)
+
+    @field_validator("position")
+    @classmethod
+    def position_is_trimmed(cls, value: str | None) -> str | None:
+        return _clean_contact_text(value, required=False)
+
+    @field_validator("email")
+    @classmethod
+    def email_has_a_valid_shape(cls, value: str | None) -> str | None:
+        return None if value is None else _check_contact_email(value)
+
+
+class AdminContact(BaseModel):
+    id: int
+    kind: str
+    name: str
+    position: str | None
+    email: str
+    sort_order: int
 
 
 class CategoryBase(BaseModel):

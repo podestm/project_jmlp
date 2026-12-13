@@ -5,6 +5,7 @@ from .attachments import router as attachments_router
 from .auth import router as auth_router
 from .categories import router as categories_router
 from .clubs import router as clubs_router
+from .contacts import router as contacts_router
 from .dashboard import router as dashboard_router
 from .documents import router as documents_router
 from .library import router as library_router
@@ -33,3 +34,4 @@ router.include_router(categories_router, dependencies=admin_only)
 router.include_router(seasons_router, dependencies=admin_only)
 router.include_router(dashboard_router, dependencies=admin_only)
 router.include_router(clubs_router, dependencies=admin_only)
+router.include_router(contacts_router, dependencies=admin_only)

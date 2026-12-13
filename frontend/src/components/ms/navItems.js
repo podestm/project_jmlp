@@ -57,6 +57,7 @@ export const adminNav = [
   { to: '/admin/posts', label: 'Aktuality', icon: 'news' },
   { to: '/admin/seasons', label: 'Sezóny', icon: 'trophy', group: 'settings' },
   { to: '/admin/clubs', label: 'Kluby', icon: 'building', group: 'settings' },
+  { to: '/admin/contacts', label: 'Kontakty', icon: 'mail', group: 'settings' },
   { to: '/admin/categories', label: 'Kategorie', icon: 'tag', group: 'settings' },
   { to: '/admin/register', label: 'Nový správce', icon: 'user-plus', group: 'settings' },
 ];
