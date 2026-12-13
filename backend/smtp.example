@@ -1,0 +1,13 @@
+# Odesílání e-mailů z administrace (ADM-06). Zkopírujte do .env na serveru
+# a doplňte heslo. Do repozitáře nikdy skutečné heslo nepatří.
+# Na testu (preprodtest) tyto proměnné nenastavujte - jsou tam kopie ostrých
+# kontaktů a maily by odešly skutečným lidem.
+
+# Forpsi: SMTP přes SSL
+SMTP_HOST=smtp.forpsi.com
+SMTP_PORT=465
+SMTP_USER=info@jmlp.cz
+SMTP_PASSWORD=<heslo-ke-schrance-info@jmlp.cz>
+
+# Odesílatel, jak ho uvidí příjemci
+MAIL_FROM=Jihomoravský lyžařský pohár <info@jmlp.cz>
