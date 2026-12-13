@@ -74,9 +74,11 @@
   margin-block-start: var(--ms-space-2);
 }
 
-/* Obrázek nahoře přes celou šířku karty. */
+/* Obrázek nahoře přes celou šířku karty, výška podle poměru stran (bez
+   šedých pruhů); strop jen kvůli vysokým plakátům. */
 .card[data-image='top'] .image {
-  block-size: 240px;
+  block-size: auto;
+  max-block-size: 480px;
 }
 
 /* Obrázek vlevo / vpravo ve sloupci: 320 px u celé zprávy, 200 px na úvodu. */
@@ -114,7 +116,8 @@
 
 /* Aktualita na úvodu: obrázek v pevném rámu (contain na zapuštěné ploše),
    menší odsazení a písmo. */
-.side[data-image] .image {
+.side[data-image='left'] .image,
+.side[data-image='right'] .image {
   block-size: 150px;
 }
 
@@ -152,7 +155,8 @@
     max-block-size: 220px;
   }
 
-  .side[data-image] .image {
+  .side[data-image='left'] .image,
+  .side[data-image='right'] .image {
     block-size: 160px;
   }
 
