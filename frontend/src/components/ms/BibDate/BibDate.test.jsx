@@ -36,6 +36,13 @@ describe('BibDate', () => {
     expect(screen.queryByText('led 27')).not.toBeInTheDocument();
   });
 
+  it('variant row shows the month under the day, not the weekday', () => {
+    render(<BibDate date="2027-01-17" variant="row" />);
+
+    expect(screen.getByText('led')).toBeInTheDocument();
+    expect(screen.queryByText('ne')).not.toBeInTheDocument();
+  });
+
   it.each(['card', 'table', 'row', 'list'])('varianta %s vykreslí číslo dne', (variant) => {
     render(<BibDate date="2026-10-10" variant={variant} />);
     expect(screen.getByText('10')).toBeInTheDocument();

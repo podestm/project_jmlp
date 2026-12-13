@@ -8,10 +8,10 @@ import styles from './BibDate.module.css';
  * třech velikostech (DesignSystem):
  * - card: rámeček 96 × 108, celý den, velké číslo, celý měsíc (detail závodu)
  * - table: den zkratkou, číslo, „říj“ (tabulky administrace)
- * - row: číslo a zkratka dne pod ním (DataRow)
+ * - row: číslo a „říj“ pod ním (DataRow) - v seznamu sezóny je měsíc důležitější než den v týdnu
  * - list: zkratka dne, velké číslo, „říj“ (kalendář závodů, Zavody)
  * Rok se neukazuje: je daný sezónou a „led 27“ se četlo jako 27. ledna.
- * Popisek měsíce (u row zkratka dne) je v teplém akcentu ms-sun-ink.
+ * Popisek měsíce je v teplém akcentu ms-sun-ink.
  * Čtečka dostane celé datum („sobota 3. října 2026“), zkratky jsou skryté.
  */
 export default function BibDate({ date, variant = 'table', className }) {
@@ -36,7 +36,7 @@ export default function BibDate({ date, variant = 'table', className }) {
         {variant === 'row' && (
           <>
             <span className={styles.number}>{parts.day}</span>
-            <span className={cx(styles.caps, styles.accent)}>{parts.weekdayShort}</span>
+            <span className={cx(styles.caps, styles.accent)}>{parts.monthShort}</span>
           </>
         )}
       </span>
