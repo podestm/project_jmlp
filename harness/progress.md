@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-13 — BibDate without the year (owner's request)
+- Done: BibDate `table`/`list` show only the month ("led", not "led 27" — read as 27 January); the year
+  follows from the season. Screen readers keep the full date. `yearShort` removed (no other consumer).
+- Verified: verify fast PASS (vitest related 327/327); new test fails on the old label. Not tried in a browser.
+- Next: admin race create/update match areal and organizer by exact name and silently create a new one on a
+  miss (`routers/admin/races.py`) — legacy-encoded names can duplicate; ids sent by the client are ignored.
+  Needs its own feature. Then the `save_times` item from 2026-11-30, then HAR-04.
+- Blocked / decisions needed: none.
+
 ## 2026-11-30 — Draft races, registration import, race flags (ADM-02, ADM-03)
 - Done: BIT(1) race flags read with +0 (timekeeper and dashboard showed every race as open); draft races
   (`fuj_jmlp_race.published`, migration 018); CSV import of registrations in the export format; export reads
