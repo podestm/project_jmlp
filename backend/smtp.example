@@ -3,9 +3,9 @@
 # Na testu (preprodtest) tyto proměnné nenastavujte - jsou tam kopie ostrých
 # kontaktů a maily by odešly skutečným lidem.
 
-# Forpsi: SMTP přes SSL
+# Forpsi: SMTP s STARTTLS na portu 587. Port 465 (SSL) Hetzner odchozí blokuje.
 SMTP_HOST=smtp.forpsi.com
-SMTP_PORT=465
+SMTP_PORT=587
 SMTP_USER=info@jmlp.cz
 SMTP_PASSWORD=<heslo-ke-schrance-info@jmlp.cz>
 
