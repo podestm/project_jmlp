@@ -23,7 +23,15 @@
       "Bash(npm test:*)",
       "Bash(docker ps:*)",
       "Bash(docker logs:*)",
-      "Bash(python3 -m py_compile:*)"
+      "Bash(python3 -m py_compile:*)",
+      "Bash(docker compose -f docker-compose.server.yml build backend:*)",
+      "Bash(docker compose -f docker-compose.server.yml build frontend:*)",
+      "Bash(docker compose -f docker-compose.server.yml up -d backend:*)",
+      "Bash(docker compose -f docker-compose.server.yml up -d frontend:*)",
+      "Bash(docker tag jmlp-backend:*)",
+      "Bash(docker tag jmlp-frontend:*)",
+      "Bash(docker compose -f docker-compose.server.yml up -d --no-deps backend:*)",
+      "Bash(docker compose -f docker-compose.server.yml up -d --no-deps frontend:*)"
     ],
     "ask": [
       "Bash(git push:*)",
@@ -42,7 +50,6 @@
       "Read(./.env)",
       "Read(./**/.env)",
       "Edit(./secret/**)",
-      "Bash(docker compose -f docker-compose.server.yml:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)"
     ]

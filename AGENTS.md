@@ -69,7 +69,8 @@ Enforced by `.claude/settings.json` (permissions) and `.claude/hooks/guard_bash.
 (rules in `guard-rules.json`, tested by `harness/tests/run.sh`). Other agents: treat them as binding too.
 
 **Never**
-- Touch production: its compose file, deploy/backup/sync scripts, servers over SSH, its database.
+- Touch production: its compose file, deploy/backup/sync scripts, servers over SSH, its database. The only
+  exception is a hotfix the owner explicitly approves (see "Hotfix on production" below).
 - Run tests or queries against a shared database. The shared test environment holds a **copy of production
   data, including personal data of children** — never copy names, birth dates or contacts into code,
   fixtures, logs, commits or reports.
@@ -82,6 +83,38 @@ Enforced by `.claude/settings.json` (permissions) and `.claude/hooks/guard_bash.
 - New dependencies (npm, pip, Docker images).
 - Changes to the harness guards themselves (`.claude/settings.json`, `.claude/hooks/`, `harness/lib/`).
 - Anything that would change production data or behaviour on race day.
+
+## Hotfix on production (explicit consent only)
+
+The normal path is: `dev` → PR → `main` → automatic deploy (`deploy/prod/README.md`), about 10 minutes.
+Change the production checkout directly only when the owner says so explicitly in the current conversation
+for that change (e.g. „uprav to přímo na produkci“). The consent covers that one change, not the session.
+The race-day rule above still applies.
+
+Limits: no schema migrations, and no changes to `docker-compose.server.yml` or `.env`. A changed config
+would make `up` recreate the database container too.
+
+1. **Pause automatic deploys**: `touch .deploy-paused` in the production checkout (path in
+   `CLAUDE.local.md`). Without it, a merge to `main` would fail on the manual changes.
+2. **Edit** the production checkout. Stay on `main`; do not switch branches or commit there. A local
+   commit or branch breaks `deploy-main.sh`.
+3. **Copy the change to `dev` and verify it there**: apply the same diff in a separate clone on `dev`, run
+   `harness/verify.sh fast` there (not on the production host, which has little memory), then commit and
+   push `dev`. `dev` must always contain what production runs.
+4. **Tag the running images** for a rollback: `docker tag jmlp-backend:latest jmlp-backend:pred-hotfix` (the
+   same for `jmlp-frontend`).
+5. **Rebuild and restart only what changed**, from the production checkout:
+   `docker compose -f docker-compose.server.yml build backend frontend`, then
+   `docker compose -f docker-compose.server.yml up -d --no-deps backend frontend`. These are the only
+   production compose commands the guard lets through: relative path, `build` or `up -d [--no-deps]`,
+   backend and/or frontend, nothing else on the line.
+6. **Check the result**: wait up to 3 minutes, as `deploy-main.sh` does, until `/health` answers 200 and
+   `docker inspect` shows both containers `healthy`. Use `docker ps` and `docker inspect`, not
+   `docker compose ps`, because the guard blocks that. If the checks still fail, tag `pred-hotfix` back to
+   `latest`, run the same `up -d --no-deps`, and restore the files.
+7. **Clean up**: run `git checkout -- <files>`, delete any new files and `rm .deploy-paused`. An untracked
+   file would block a later merge. The running containers keep the fix. Open the PR `dev` → `main` so
+   that the next deploy keeps the fix too.
 
 ## Where knowledge lives
 
