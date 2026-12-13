@@ -317,11 +317,12 @@
       ],
       "checks": [
         "backend/app/tests/test_contacts.py",
-        "frontend/src/components/pages/Contacts/"
+        "frontend/src/components/pages/Contacts/",
+        "frontend/src/components/admin/Contacts/"
       ],
       "e2e": [],
       "status": "todo",
-      "notes": "Step 1 (contacts in DB) done 2026-12-13. Step 3 needs an SMTP mailbox on jmlp.cz (Forpsi), credentials set by the owner in .env."
+      "notes": "Steps 1 (contacts in DB) and 2 (admin CRUD, /admin/contacts) done 2026-12-13. Step 3 needs SMTP: variables listed in backend/smtp.example; the owner sets them in .env and in the production compose environment."
     },
     {
       "id": "TK-01",
