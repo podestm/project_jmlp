@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-13 — SLČR logo in the home hero (owner's request)
+- Done: white old SLČR logo (`svaz_logo_white.png`, from the owner's mockup) bottom right of the hero in
+  its own grid column, 198 px at 0.85 opacity (144 px tablet, 88 px under the buttons on mobile); replaces
+  "2006 jezdíme od roku". frontend/AGENTS.md "No logo" rule now lists the SLČR exception.
+- Verified: verify full PASS (vitest 1308, backend 944 + 1 pre-existing skip); new hero logo test fails
+  without the change; checked in a browser at 1440, 800 and 375 px. Reviewers not run for this change.
+- Next: a second (new) SLČR logo under it if the owner sends the file. Then the entries below.
+- Blocked / decisions needed: none.
+
 ## 2026-12-13 — Account role choice; API docs off; register auth test
 - Done: "Nový účet" form (was "Nový správce") requires choosing admin / timekeeper (no preselection);
   before it sent no role and the backend default made every new account a timekeeper (403 on admin
