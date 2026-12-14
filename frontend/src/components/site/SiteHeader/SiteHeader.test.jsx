@@ -34,6 +34,14 @@ describe('SiteHeader', () => {
     expect(within(nav).getByRole('link', { name: 'Úvod' })).not.toHaveAttribute('aria-current');
   });
 
+  it('shows the SLČR logo before the cup name', () => {
+    renderAt('/');
+    const brand = screen.getByRole('link', { name: /úvod$/ });
+    expect(
+      within(brand).getByRole('img', { name: 'Svaz lyžařů České republiky' }),
+    ).toBeInTheDocument();
+  });
+
   it('odznak ŽIVĚ je vidět i v klidu', () => {
     live.race = null;
     renderAt('/');

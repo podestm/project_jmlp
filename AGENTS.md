@@ -97,7 +97,10 @@ would make `up` recreate the database container too.
 1. **Pause automatic deploys**: `touch .deploy-paused` in the production checkout (path in
    `CLAUDE.local.md`). Without it, a merge to `main` would fail on the manual changes.
 2. **Edit** the production checkout. Stay on `main`; do not switch branches or commit there. A local
-   commit or branch breaks `deploy-main.sh`.
+   commit or branch breaks `deploy-main.sh`. A follow-up to an earlier hotfix that is not on `main` yet
+   must start from that hotfix, which the cleanup (step 7) removed from the checkout. In the clone, run
+   `git diff origin/main dev -- <paths>` and `git apply` the result in the production checkout first.
+   Otherwise the rebuild drops the earlier fix.
 3. **Copy the change to `dev` and verify it there**: apply the same diff in a separate clone on `dev`, run
    `harness/verify.sh fast` there (not on the production host, which has little memory), then commit and
    push `dev`. `dev` must always contain what production runs.

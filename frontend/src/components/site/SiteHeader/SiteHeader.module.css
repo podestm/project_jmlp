@@ -20,6 +20,12 @@
   text-decoration: none;
 }
 
+.logo {
+  flex-shrink: 0;
+  inline-size: 52px;
+  block-size: 52px;
+}
+
 .brandText {
   display: flex;
   flex-direction: column;
@@ -107,6 +113,11 @@
     flex-grow: 1;
     min-inline-size: 0;
     min-block-size: 48px;
+  }
+
+  .logo {
+    inline-size: 42px;
+    block-size: 42px;
   }
 
   .brandText {
