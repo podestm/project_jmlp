@@ -4,6 +4,7 @@ import { useLiveStatus } from '../../../contexts/LiveStatusContext.jsx';
 import { Container, IconButton, LivePill } from '../../ms/index.js';
 import { isNavActive, publicLiveNav, publicNav } from '../../ms/navItems.js';
 import MobileMenu from '../MobileMenu/MobileMenu.jsx';
+import svazLogo from '../../../assets/images/svaz_logo_88.png';
 import { CUP_NAME, useSeasonInfo } from '../siteInfo.js';
 import styles from './SiteHeader.module.css';
 
@@ -24,6 +25,13 @@ export default function SiteHeader() {
     <header className={styles.header}>
       <Container className={styles.bar}>
         <Link to="/" className={styles.brand} aria-label={`${CUP_NAME} – úvod`}>
+          <img
+            src={svazLogo}
+            alt="Svaz lyžařů České republiky"
+            width="88"
+            height="88"
+            className={styles.logo}
+          />
           <span className={styles.brandText}>
             <span className={styles.nameFull}>{CUP_NAME}</span>
             <span className={styles.nameShort}>JMLP</span>
