@@ -12,7 +12,11 @@ from app.services import mailer
 from app.services.mailer import build_message, format_html, format_plain
 
 URL = "/api/admin/mails"
-MAIL = {"subject": "Nová sezóna", "body": "Dobrý den,\n**první závod** je v lednu."}
+MAIL = {
+    "subject": "Nová sezóna",
+    "body": "Dobrý den,\n**první závod** je v lednu.",
+    "reply_to": "odpovedi@example.com",
+}
 ME = "spravce@example.com"
 
 
@@ -121,6 +125,28 @@ def test_contacts_get_one_mail_and_do_not_see_each_other(client, admin_headers, 
     assert mail["recipients"] == recipients
     assert mail["sent_by"] == "Test admin"
     assert mail["created_at"].endswith("Z")
+
+
+def test_replies_go_to_the_chosen_address(client, admin_headers, contacts, smtp):
+    _send_test(client, admin_headers)
+    response = _send(client, admin_headers)
+
+    assert [message["Reply-To"] for message, _, _ in smtp.sent] == ["odpovedi@example.com"] * 2
+    assert response.json()["mails"][0]["reply_to"] == "odpovedi@example.com"
+
+
+def test_a_new_reply_address_has_to_be_tested(client, admin_headers, contacts, smtp):
+    _send_test(client, admin_headers)
+
+    assert _send(client, admin_headers, reply_to="preklep@example.com").status_code == 409
+
+
+def test_a_new_reply_address_does_not_allow_sending_twice(client, admin_headers, contacts, smtp):
+    _send_test(client, admin_headers)
+    _send(client, admin_headers)
+    _send_test(client, admin_headers, reply_to="jina@example.com")
+
+    assert _send(client, admin_headers, reply_to="jina@example.com").status_code == 409
 
 
 @pytest.mark.parametrize(
@@ -320,6 +346,9 @@ def test_an_empty_group_is_rejected(client, admin_headers, smtp):
         {"body": "\n"},
         {"body": "x" * 20_001},
         {"email": "bez-zavinace"},
+        {"reply_to": ""},
+        {"reply_to": "jiří@example.com"},
+        {"reply_to": "a,b@example.com"},
     ],
 )
 def test_an_invalid_mail_is_rejected(client, admin_headers, smtp, changes):
@@ -355,7 +384,9 @@ def test_a_czech_mail_survives_the_trip(words):
     subject = " ".join((vocabulary * 2)[:words])
     sender = "Jihomoravský lyžařský pohár <pohar@example.com>"
 
-    raw = build_message(sender=sender, to=sender, subject=subject, body="**Žluťoučký** kůň")
+    raw = build_message(
+        sender=sender, to=sender, reply_to=ME, subject=subject, body="**Žluťoučký** kůň"
+    )
 
     received = message_from_bytes(raw.as_bytes(), policy=policy.default)
     assert received["Subject"] == subject
@@ -378,3 +409,11 @@ def test_migration_creates_the_table_once(client, admin_headers):
         _m_mail(conn)
 
     assert client.get(URL, headers=admin_headers).json()["mails"] == []
+
+
+def test_migration_adds_the_reply_address_to_the_first_version(client, admin_headers):
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE fuj_jmlp_mail DROP COLUMN reply_to"))
+        _m_mail(conn)
+
+    assert client.get(URL, headers=admin_headers).status_code == 200

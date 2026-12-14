@@ -23,6 +23,7 @@ export function MailDetail({ mail, onClose }) {
             {`${AUDIENCE_LABELS[mail.audience]} (${mail.recipients.length})`}
           </h3>
           <p>{mail.recipients.join(', ')}</p>
+          {mail.reply_to && <p>{`Odpovědi na adresu ${mail.reply_to}`}</p>}
         </section>
       </div>
     </Modal>

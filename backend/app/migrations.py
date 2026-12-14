@@ -1419,6 +1419,14 @@ def _m_contacts(conn):
 def _m_mail(conn):
     """Historie hromadných e-mailů (ADM-06): co, kdy, komu a jak odeslání dopadlo."""
     if _table_exists(conn, "fuj_jmlp_mail"):
+        # První verze tabulky (jen na testu) adresu pro odpovědi neměla.
+        if not _column_exists(conn, "fuj_jmlp_mail", "reply_to"):
+            conn.execute(
+                text(
+                    "ALTER TABLE fuj_jmlp_mail "
+                    "ADD COLUMN reply_to VARCHAR(191) NOT NULL DEFAULT '' AFTER body"
+                )
+            )
         return
     conn.execute(
         text("""
@@ -1427,6 +1435,7 @@ def _m_mail(conn):
           audience     VARCHAR(16)  NOT NULL,
           subject      VARCHAR(160) NOT NULL,
           body         MEDIUMTEXT   NOT NULL,
+          reply_to     VARCHAR(191) NOT NULL DEFAULT '',
           content_hash CHAR(64)     NOT NULL,
           recipients   MEDIUMTEXT   NOT NULL,
           refused      MEDIUMTEXT   NOT NULL,

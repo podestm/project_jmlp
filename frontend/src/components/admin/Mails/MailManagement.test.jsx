@@ -18,6 +18,7 @@ const mail = (changes) => ({
   audience: 'test',
   subject: 'Nová sezóna',
   body: 'Dobrý **den**',
+  reply_to: 'spravce@example.com',
   recipients: ['spravce@example.com'],
   refused: [],
   status: 'sent',
@@ -55,6 +56,7 @@ describe('MailManagement', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/admin/mails/test', {
       subject: 'Nová sezóna',
       body: 'Dobrý **den**',
+      reply_to: 'spravce@example.com',
       email: 'spravce@example.com',
     });
     expect(
@@ -75,10 +77,14 @@ describe('MailManagement', () => {
   });
 
   it('sends to the chosen group only after confirming and clears the form', async () => {
-    mockGet.mockResolvedValue(overview({ mails: [mail()] }));
+    mockGet.mockResolvedValue(overview({ mails: [mail({ reply_to: 'odpovedi@example.com' })] }));
     mockPost.mockResolvedValue(overview({ mails: [SENT, mail()] }));
     render(<MailManagement />);
     await writeMail();
+    const replyTo = screen.getByLabelText(/Odpovědi na adresu/);
+    expect(replyTo).toHaveValue('spravce@example.com');
+    await userEvent.clear(replyTo);
+    await userEvent.type(replyTo, 'odpovedi@example.com');
     await userEvent.click(screen.getByLabelText('Kluby (25)'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Odeslat 25 příjemcům' }));
@@ -89,10 +95,12 @@ describe('MailManagement', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/admin/mails', {
       subject: 'Nová sezóna',
       body: 'Dobrý **den**',
+      reply_to: 'odpovedi@example.com',
       audience: 'clubs',
     });
     expect(await screen.findByText('E-mail odeslán 25 příjemcům')).toBeInTheDocument();
     expect(screen.getByLabelText(/Předmět/)).toHaveValue('');
+    expect(screen.getByLabelText(/Odpovědi na adresu/)).toHaveValue('odpovedi@example.com');
   });
 
   it('names the addresses the server refused', async () => {
@@ -157,5 +165,6 @@ describe('MailManagement', () => {
     const dialog = screen.getByRole('dialog', { name: 'Nová sezóna' });
     expect(within(dialog).getByText('den').tagName).toBe('STRONG');
     expect(within(dialog).getByText('a@test.cz, b@test.cz')).toBeInTheDocument();
+    expect(within(dialog).getByText('Odpovědi na adresu spravce@example.com')).toBeInTheDocument();
   });
 });

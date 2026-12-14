@@ -16,7 +16,14 @@ const STATUSES = {
   dry_run: { label: 'Nanečisto', tone: 'neutral', icon: 'pencil' },
 };
 
-export const emptyMail = (email = '') => ({ audience: 'all', subject: '', body: '', email });
+/** Nový e-mail; zkouška i odpovědi jdou předem na adresu správce. */
+export const emptyMail = ({ replyTo = '', email = '' } = {}) => ({
+  audience: 'all',
+  subject: '',
+  body: '',
+  replyTo,
+  email,
+});
 
 /** Štítek stavu; část odmítnutých adres má přednost před „Odesláno“. */
 export const mailStatus = ({ status, refused }) =>
@@ -24,25 +31,27 @@ export const mailStatus = ({ status, refused }) =>
     ? { label: 'Odesláno jen části', tone: 'dry', icon: 'warning' }
     : STATUSES[status];
 
-/** Předmět a text tak, jak je uloží server (schemas.MailContent) – jinak by zkouška nesouhlasila. */
-export const mailContent = ({ subject, body }) => ({
+/** Obsah e-mailu tak, jak ho uloží server (schemas.MailContent) – jinak by zkouška nesouhlasila. */
+export const mailContent = ({ subject, body, replyTo }) => ({
   subject: subject.trim().split(/\s+/).join(' '),
   body: body.replace(/\r\n/g, '\n').trim(),
+  reply_to: replyTo.trim(),
 });
 
 /**
- * Přesně tenhle text už někdo poslal jako zkušební (server to kontroluje také).
+ * Přesně tenhle text se stejnou adresou pro odpovědi už někdo poslal jako zkušební (server to kontroluje také).
  * Zkouška nanečisto platí jen tam, kde se nanečisto i odesílá.
  */
 export const isTested = (form, { mode, mails }) => {
   const testedStatus = mode === 'dry_run' ? 'dry_run' : 'sent';
-  const { subject, body } = mailContent(form);
+  const { subject, body, reply_to } = mailContent(form);
   return mails.some(
     (mail) =>
       mail.audience === 'test' &&
       mail.status === testedStatus &&
       mail.subject === subject &&
-      mail.body === body,
+      mail.body === body &&
+      mail.reply_to === reply_to,
   );
 };
 

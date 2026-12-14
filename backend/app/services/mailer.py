@@ -79,12 +79,13 @@ def format_plain(body: str) -> str:
     return _ITALIC.sub(r"\1", _BOLD.sub(r"\1", body))
 
 
-def build_message(*, sender: str, to: str, subject: str, body: str) -> MIMEMultipart:
+def build_message(*, sender: str, to: str, reply_to: str, subject: str, body: str) -> MIMEMultipart:
     """Sestaví e-mail v textové i HTML podobě."""
     # Ne EmailMessage: ta při zalomení dlouhého předmětu s diakritikou ztrácí mezery.
     message = MIMEMultipart("alternative")
     message["From"] = formataddr(parseaddr(sender))
     message["To"] = formataddr(parseaddr(to))
+    message["Reply-To"] = reply_to
     message["Subject"] = Header(subject, "utf-8")
     message["Date"] = formatdate(localtime=False)
     # Bez domény by make_msgid do hlavičky napsal jméno kontejneru.
@@ -118,11 +119,14 @@ def _is_rejection(exc: Exception) -> bool:
     )
 
 
-def send_mail(*, subject: str, body: str, recipients: list[str], to: str | None = None) -> set[str]:
+def send_mail(
+    *, subject: str, body: str, recipients: list[str], reply_to: str, to: str | None = None
+) -> set[str]:
     """Pošle jeden e-mail všem příjemcům a vrátí adresy, které server odmítl.
 
     Příjemci jsou jen v obálce (skrytá kopie), navzájem se nevidí. V hlavičce
-    „Komu“ je `to`, jinak sám odesílatel.
+    „Komu“ je `to`, jinak sám odesílatel. Odpověď jde na `reply_to`, ne do schránky
+    poháru.
 
     Do logu nejdou adresy ani text výjimky - SMTP chyby adresy příjemců obsahují.
     """
@@ -135,7 +139,11 @@ def send_mail(*, subject: str, body: str, recipients: list[str], to: str | None 
     if not deliverable:
         raise MailRejected("Žádná z adres není platná.")
     message = build_message(
-        sender=settings.sender, to=to or settings.sender, subject=subject, body=body
+        sender=settings.sender,
+        to=to or settings.sender,
+        reply_to=reply_to,
+        subject=subject,
+        body=body,
     )
 
     try:

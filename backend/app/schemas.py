@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from email.utils import parseaddr
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -198,6 +199,7 @@ _MAIL_BODY_MAX = 20_000
 class MailContent(BaseModel):
     subject: str
     body: str
+    reply_to: str  # kam přijdou odpovědi příjemců
 
     @field_validator("subject")
     @classmethod
@@ -220,6 +222,15 @@ class MailContent(BaseModel):
             raise ValueError(f"Text může mít nejvýš {_MAIL_BODY_MAX} znaků.")
         return cleaned
 
+    @field_validator("reply_to")
+    @classmethod
+    def reply_to_is_a_plain_address(cls, value: str) -> str:
+        cleaned = _check_contact_email(value)
+        # Jde přímo do hlavičky e-mailu: jen jedna adresa a bez diakritiky.
+        if not cleaned.isascii() or parseaddr(cleaned)[1] != cleaned:
+            raise ValueError("Zadejte adresu pro odpovědi ve tvaru jmeno@domena.cz.")
+        return cleaned
+
 
 class MailTest(MailContent):
     email: str
@@ -239,6 +250,7 @@ class AdminMail(BaseModel):
     audience: str  # "all", "clubs", "officials", "test"
     subject: str
     body: str
+    reply_to: str
     recipients: list[str]
     refused: list[str]
     status: str  # "pending", "sent", "failed", "dry_run"

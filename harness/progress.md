@@ -19,6 +19,7 @@ Template:
 
 ## 2026-12-14 — Bulk e-mail to contacts (ADM-06, step 3)
 - Done: /admin/mails: compose (all / clubs / committee), mandatory test send of the same text, confirm, history.
+  Replies go to an address set per mail (Reply-To, prefilled with the admin's e-mail).
   Table `fuj_jmlp_mail` (owner approved), services mailer.py + bulk_mail.py. The test instance only does dry runs.
   Mailbox info@jmlp.cz (Forpsi) works; SPF, DKIM and DMARC pass for a mail sent from its webmail.
 - Verified: backend and frontend suites; screen checked in a browser with mocked data (desktop, 390 and 360 px).

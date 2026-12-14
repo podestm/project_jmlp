@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { audienceOptions, isTested, mailContent, mailStatus, recipientsDative } from './mails.js';
 
-const FORM = { audience: 'all', subject: ' Nová  sezóna ', body: 'Dobrý den\r\nahoj\n', email: '' };
+const FORM = {
+  audience: 'all',
+  subject: ' Nová  sezóna ',
+  body: 'Dobrý den\r\nahoj\n',
+  replyTo: ' ja@example.com ',
+  email: '',
+};
 const TEST_MAIL = {
   audience: 'test',
   status: 'sent',
   subject: 'Nová sezóna',
   body: 'Dobrý den\nahoj',
+  reply_to: 'ja@example.com',
 };
 
 describe('mails', () => {
   it('normalises the content the same way as the server', () => {
-    expect(mailContent(FORM)).toEqual({ subject: 'Nová sezóna', body: 'Dobrý den\nahoj' });
+    expect(mailContent(FORM)).toEqual({
+      subject: 'Nová sezóna',
+      body: 'Dobrý den\nahoj',
+      reply_to: 'ja@example.com',
+    });
   });
 
   it('counts only a delivered test of exactly the same text', () => {
@@ -19,6 +30,7 @@ describe('mails', () => {
 
     expect(isTested(FORM, live())).toBe(true);
     expect(isTested({ ...FORM, body: 'Dobrý den' }, live())).toBe(false);
+    expect(isTested({ ...FORM, replyTo: 'preklep@example.com' }, live())).toBe(false);
     expect(isTested(FORM, live({ status: 'failed' }))).toBe(false);
     expect(isTested(FORM, live({ audience: 'clubs' }))).toBe(false);
     expect(isTested(FORM, live({ status: 'dry_run' }))).toBe(false);

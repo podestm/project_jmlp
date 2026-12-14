@@ -120,6 +120,7 @@ CREATE TABLE `fuj_jmlp_mail` (
   `audience` varchar(16) NOT NULL,
   `subject` varchar(160) NOT NULL,
   `body` mediumtext NOT NULL,
+  `reply_to` varchar(191) NOT NULL DEFAULT '',
   `content_hash` char(64) NOT NULL,
   `recipients` mediumtext NOT NULL,
   `refused` mediumtext NOT NULL,

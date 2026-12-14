@@ -19,7 +19,7 @@ const MODE_ALERTS = {
 export function MailManagement() {
   const { admin } = useAuth();
   const { confirm, confirmElement } = useConfirm();
-  const mm = useMailManagement({ confirm, testEmail: admin?.email });
+  const mm = useMailManagement({ confirm, adminEmail: admin?.email });
   const [opened, setOpened] = useState(null);
   const { overview } = mm;
   const modeAlert = overview && MODE_ALERTS[overview.mode];

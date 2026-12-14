@@ -54,7 +54,7 @@ def list_mails(db: Session) -> list[dict[str, Any]]:
     """Poslední e-maily od nejnovějšího, i zkušební."""
     rows = db.execute(
         text("""
-        SELECT m.id, m.audience, m.subject, m.body, m.recipients, m.refused, m.status, m.error,
+        SELECT m.id, m.audience, m.subject, m.body, m.reply_to, m.recipients, m.refused, m.status, m.error,
                m.created_at, COALESCE(NULLIF(a.full_name, ''), a.email) AS sent_by
         FROM fuj_jmlp_mail m
         LEFT JOIN fuj_jmlp_admin a ON a.id = m.sent_by
@@ -74,23 +74,37 @@ def list_mails(db: Session) -> list[dict[str, Any]]:
     ]
 
 
-def _was_tested(db: Session, content_hash: str) -> bool:
+def _was_tested(db: Session, *, subject: str, body: str, reply_to: str) -> bool:
+    """Stejný e-mail včetně adresy pro odpovědi: překlep v ní by odpovědi ztratil."""
     # Zkouška nanečisto nikomu nic neukázala, naostro proto nestačí.
     tested_status = "dry_run" if mail_mode() == "dry_run" else "sent"
     return bool(
         db.execute(
             text("""
             SELECT 1 FROM fuj_jmlp_mail
-            WHERE audience = :audience AND content_hash = :hash AND status = :status
+            WHERE audience = :audience AND content_hash = :hash AND reply_to = :reply_to
+              AND status = :status
             LIMIT 1
         """),
-            {"audience": TEST_AUDIENCE, "hash": content_hash, "status": tested_status},
+            {
+                "audience": TEST_AUDIENCE,
+                "hash": _content_hash(subject, body),
+                "reply_to": reply_to,
+                "status": tested_status,
+            },
         ).first()
     )
 
 
 def _start_log(
-    db: Session, *, audience: str, subject: str, body: str, recipients: list[str], admin_id: int
+    db: Session,
+    *,
+    audience: str,
+    subject: str,
+    body: str,
+    reply_to: str,
+    recipients: list[str],
+    admin_id: int,
 ) -> int | None:
     """Zapíše začátek odesílání; None, když stejný e-mail už kontaktům odešel.
 
@@ -102,8 +116,9 @@ def _start_log(
     result = db.execute(
         text("""
         INSERT INTO fuj_jmlp_mail
-          (audience, subject, body, content_hash, recipients, refused, status, sent_by, created_at)
-        SELECT :audience, :subject, :body, :hash, :recipients, '[]', 'pending', :admin_id, :now
+          (audience, subject, body, reply_to, content_hash, recipients, refused, status, sent_by,
+           created_at)
+        SELECT :audience, :subject, :body, :reply_to, :hash, :recipients, '[]', 'pending', :admin_id, :now
         FROM DUAL
         WHERE :audience = :test OR NOT EXISTS (
           SELECT 1 FROM fuj_jmlp_mail
@@ -115,6 +130,7 @@ def _start_log(
             "audience": audience,
             "subject": subject,
             "body": body,
+            "reply_to": reply_to,
             "hash": _content_hash(subject, body),
             "recipients": json.dumps(recipients, ensure_ascii=False),
             "admin_id": admin_id,
@@ -151,6 +167,7 @@ def _deliver(
     audience: str,
     subject: str,
     body: str,
+    reply_to: str,
     recipients: list[str],
     admin_id: int,
     to: str | None = None,
@@ -163,6 +180,7 @@ def _deliver(
         audience=audience,
         subject=subject,
         body=body,
+        reply_to=reply_to,
         recipients=recipients,
         admin_id=admin_id,
     )
@@ -172,7 +190,9 @@ def _deliver(
         _finish_log(db, mail_id, status="dry_run")
         return
     try:
-        refused = send_mail(subject=subject, body=body, recipients=recipients, to=to)
+        refused = send_mail(
+            subject=subject, body=body, recipients=recipients, reply_to=reply_to, to=to
+        )
     except MailRejected as exc:
         _finish_log(db, mail_id, status="failed", error=str(exc))
         raise
@@ -182,31 +202,37 @@ def _deliver(
     _finish_log(db, mail_id, status="sent", refused=refused)
 
 
-def send_test(db: Session, *, subject: str, body: str, email: str, admin_id: int) -> None:
+def send_test(
+    db: Session, *, subject: str, body: str, reply_to: str, email: str, admin_id: int
+) -> None:
     """Zkušební e-mail na jednu adresu."""
     _deliver(
         db,
         audience=TEST_AUDIENCE,
         subject=subject,
         body=body,
+        reply_to=reply_to,
         recipients=[email],
         admin_id=admin_id,
         to=email,
     )
 
 
-def send_to_contacts(db: Session, *, subject: str, body: str, audience: str, admin_id: int) -> None:
+def send_to_contacts(
+    db: Session, *, subject: str, body: str, reply_to: str, audience: str, admin_id: int
+) -> None:
     """Pošle e-mail skupině kontaktů. Stejný text musí mít za sebou zkušební odeslání."""
     recipients = audience_recipients(db, audience)
     if not recipients:
         raise MailConflict("V této skupině není žádný kontakt.")
-    if not _was_tested(db, _content_hash(subject, body)):
+    if not _was_tested(db, subject=subject, body=body, reply_to=reply_to):
         raise MailConflict("Nejdřív si tento text pošlete jako zkušební e-mail.")
     _deliver(
         db,
         audience=audience,
         subject=subject,
         body=body,
+        reply_to=reply_to,
         recipients=recipients,
         admin_id=admin_id,
     )

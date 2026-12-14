@@ -7,13 +7,13 @@ const URL = '/api/admin/mails';
 /**
  * Data a akce hromadných e-mailů: rozepsaný e-mail, zkušební odeslání,
  * odeslání skupině kontaktů a historie.
- * @param {{confirm: Function, testEmail: string}} options - confirm z useConfirm,
- *   testEmail = předvyplněná adresa pro zkušební e-mail
+ * @param {{confirm: Function, adminEmail: string}} options - confirm z useConfirm,
+ *   adminEmail = předvyplněná adresa pro zkušební e-mail i pro odpovědi
  */
-export function useMailManagement({ confirm, testEmail }) {
+export function useMailManagement({ confirm, adminEmail }) {
   // null = ještě nenačteno (nebo se to nepovedlo)
   const [overview, setOverview] = useState(null);
-  const [form, setForm] = useState(() => emptyMail(testEmail));
+  const [form, setForm] = useState(() => emptyMail({ replyTo: adminEmail, email: adminEmail }));
   // 'test' | 'contacts' | null – co se právě odesílá
   const [sending, setSending] = useState(null);
   const [message, setMessage] = useState(null);
@@ -75,7 +75,7 @@ export function useMailManagement({ confirm, testEmail }) {
     if (!confirmed) return;
     const mail = await send('contacts', URL, { ...content, audience });
     if (!mail) return;
-    setForm(emptyMail(form.email));
+    setForm(emptyMail(form));
     if (mail.status === 'dry_run') {
       setMessage({ type: 'info', text: 'Odeslání proběhlo nanečisto, e-mail neodešel' });
     } else if (mail.refused.length > 0) {

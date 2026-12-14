@@ -37,6 +37,14 @@ export function MailForm({ overview, form, setForm, sending, onSendTest, onSendT
           onChange={(event) => set('body', event.target.value)}
         />
       </Field>
+      <Field label="Odpovědi na adresu" required>
+        <Input
+          type="email"
+          size="sm"
+          value={form.replyTo}
+          onChange={(event) => set('replyTo', event.target.value)}
+        />
+      </Field>
       <div className={styles.footer}>
         <div className={styles.test}>
           <Field label="Zkušební e-mail na adresu" required className={styles.address}>
