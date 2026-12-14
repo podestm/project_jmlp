@@ -20,6 +20,8 @@ neselhal. Kdy nasazovat (např. ne během závodu), hlídá ten, kdo slučuje do
 nevrací** – pokud nová verze spustila migraci, obnova je ruční ze zálohy uvedené v logu.
 
 Agenti tyto skripty nespouštějí ani neinstalují (guard v `.claude/hooks/`); nastavuje je člověk.
+Výjimka: opravu přímo na produkci smí agent udělat jen s výslovným souhlasem vlastníka v konverzaci
+(přestaví jen `backend`/`frontend` a změnu hned pushne do `dev`) – postup v `AGENTS.md`, „Hotfix on production“.
 
 ## Zapnutí (jednou)
 

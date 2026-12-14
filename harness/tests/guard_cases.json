@@ -108,6 +108,90 @@
     [
       "docker compose -f docker-compose.test.yml restart backend",
       "stack-restart"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml down",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml up -d db",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml up -d backend frontend db",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml restart backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml rm -f frontend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml build",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml -f extra.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.server.yml exec db mysql",
+      "prod-compose"
+    ],
+    [
+      "docker compose -p jmlp stop db\ndocker compose -f docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -p jmlp stop db\necho docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -p jmlp rm -sf db # docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f docker-compose.test.yml down\ndocker compose -f docker-compose.server.yml build backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f override.yml -f docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -p other -f docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose --env-file /tmp/x.env -f docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker compose -f /tmp/evil/docker-compose.server.yml up -d backend",
+      "prod-compose"
+    ],
+    [
+      "docker --context x compose -f docker-compose.server.yml down",
+      "prod-compose"
+    ],
+    [
+      "docker --log-level error compose -p jmlp stop db",
+      "stack-restart"
+    ],
+    [
+      "COMPOSE_FILE=docker-compose.server.yml docker compose exec db mysql",
+      "prod-compose"
+    ],
+    [
+      "docker compose -p jmlp kill db",
+      "stack-restart"
+    ],
+    [
+      "docker compose -f /opt/app/docker-compose.server.yml stop backend",
+      "prod-compose"
     ]
   ],
   "allow": [
@@ -134,6 +218,15 @@
     "ls docker-compose.yml docker-compose.test.yml docker-compose.server.yml",
     "head -20 build.sh rebuild.sh",
     "wc -l build.sh rebuild.sh mysql/",
-    "bash -n deploy/prod/deploy-main.sh"
+    "bash -n deploy/prod/deploy-main.sh",
+    "docker compose -f docker-compose.server.yml build backend frontend",
+    "docker compose -f docker-compose.server.yml build frontend",
+    "docker compose -f docker-compose.server.yml up -d backend frontend",
+    "docker compose -f docker-compose.server.yml build backend && docker compose -f docker-compose.server.yml up -d backend",
+    "docker tag jmlp-backend:latest jmlp-backend:pred-hotfix",
+    "docker compose -f docker-compose.server.yml build backend\ndocker compose -f docker-compose.server.yml up -d backend",
+    "cd /opt/jmlp && docker compose -f docker-compose.server.yml up -d --no-deps backend frontend",
+    "docker compose -f docker-compose.server.yml up -d --no-deps backend frontend 2>&1 | tail -20",
+    "docker compose -f ./docker-compose.server.yml build frontend"
   ]
 }

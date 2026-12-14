@@ -14,7 +14,9 @@ Everything in AGENTS.md applies. This part covers what only Claude Code provides
 | Stop → `stop_verify.py stop` | Refuses to end a turn on changed code that has not passed `harness/verify.sh` | run verify, or state clearly why it cannot run |
 
 Permissions: harness scripts, git read/commit, eslint and vitest are pre-approved; push, installs,
-`docker exec/run` and edits to the guards ask; secrets and the production compose file are denied.
+`docker exec/run` and edits to the guards ask; secrets are denied. Of the production compose file only
+`build` / `up -d [--no-deps]` of backend and frontend (plus `docker tag` of their images) are pre-approved, for a hotfix
+the owner explicitly approved (AGENTS.md, "Hotfix on production"); the guard blocks every other use.
 
 ## Workflow skills
 

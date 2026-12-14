@@ -17,6 +17,17 @@ Template:
 
 ---
 
+## 2026-12-13 — Owner-approved hotfixes on production (harness rules)
+- Done: AGENTS.md "Hotfix on production": edits in the production checkout only with the owner's explicit
+  consent in the conversation (no permission dialog, owner's choice); pause deploys, edit, copy + verify +
+  push on `dev`, tag images, `build` / `up -d --no-deps` backend/frontend only, health check, clean up.
+  settings.json: prod compose out of deny, narrow allow. Guard: exact form anchored after `docker compose`;
+  also blocks docker global flags before compose, COMPOSE_FILE, kill/pause/run.
+- Verified: harness/tests/run.sh PASS (48 block + 33 allow); code-reviewer found a bypass (allowed form
+  anywhere later in the text) and option-before-`-f` holes, both fixed and covered by cases.
+- Next: the procedure has not been run for real yet; the first hotfix should be watched.
+- Blocked / decisions needed: none.
+
 ## 2026-12-13 — SLČR logo in the home hero (owner's request)
 - Done: white old SLČR logo (`svaz_logo_white.png`, from the owner's mockup) bottom right of the hero in
   its own grid column, 198 px at 0.85 opacity (144 px tablet, 88 px under the buttons on mobile); replaces

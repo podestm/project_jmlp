@@ -3,8 +3,8 @@
   "rules": [
     {
       "id": "prod-compose",
-      "pattern": "\\bdocker(\\s+|-)compose(?![.\\w])[^|;&]*docker-compose\\.server\\.yml",
-      "reason": "Production compose file. Production is deployed by a human; agents never build, start or stop it."
+      "pattern": "\\bdocker(-compose|\\s+compose)(?![.\\w])(?!\\s+-f\\s+(\\./)?docker-compose\\.server\\.yml\\s+(build|up\\s+-d(\\s+--no-deps)?)(\\s+(backend|frontend)){1,2}[ \\t]*(2>&1[ \\t]*)?($|[;&|]))[^|;&]*docker-compose\\.server\\.yml|\\bdocker\\s+-[^|;&]*?\\scompose\\b[^|;&]*docker-compose\\.server\\.yml|\\bCOMPOSE_FILE=\\S*docker-compose\\.server\\.yml",
+      "reason": "Production compose file. Only a hotfix the owner explicitly approved may run, from the production checkout, exactly `docker compose -f docker-compose.server.yml build|up -d [--no-deps] backend|frontend` (AGENTS.md, 'Hotfix on production'); everything else stays blocked."
     },
     {
       "id": "deploy-scripts",
@@ -23,7 +23,7 @@
     },
     {
       "id": "stack-restart",
-      "pattern": "(^|[;&|]\\s*|(?<![\\w./-])(bash|sh|sudo|exec)\\s+)(\\S*/)?rebuild\\.sh\\b|\\bdocker\\s+compose\\b[^|;&]*\\b(up|down|restart|stop|rm)\\b(?![^|;&]*jmlp-harness)",
+      "pattern": "(^|[;&|]\\s*|(?<![\\w./-])(bash|sh|sudo|exec)\\s+)(\\S*/)?rebuild\\.sh\\b|\\bdocker\\s+compose\\b(?!\\s+-f\\s+(\\./)?docker-compose\\.server\\.yml\\s+(build|up\\s+-d(\\s+--no-deps)?)(\\s+(backend|frontend)){1,2}[ \\t]*(2>&1[ \\t]*)?($|[;&|]))[^|;&]*\\b(up|down|restart|stop|rm|kill|pause|run)\\b(?![^|;&]*jmlp-harness)|\\bdocker\\s+-[^|;&]*?\\scompose\\b[^|;&]*\\b(up|down|restart|stop|rm|kill|pause|run)\\b(?![^|;&]*jmlp-harness)",
       "reason": "Starts, stops or rebuilds a compose stack. On shared servers the compose project name can collide with a running environment (rebuild.sh db also wipes data). Environments are operated by a human; tests need no running stack."
     },
     {
