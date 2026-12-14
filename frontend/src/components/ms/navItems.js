@@ -55,9 +55,10 @@ export const adminNav = [
   { to: '/admin/club-requests', label: 'Žádosti o kluby', icon: 'home', count: 'clubRequests' },
   { to: '/admin/documents', label: 'Dokumenty', icon: 'file' },
   { to: '/admin/posts', label: 'Aktuality', icon: 'news' },
+  { to: '/admin/mails', label: 'E-maily', icon: 'mail' },
   { to: '/admin/seasons', label: 'Sezóny', icon: 'trophy', group: 'settings' },
   { to: '/admin/clubs', label: 'Kluby', icon: 'building', group: 'settings' },
-  { to: '/admin/contacts', label: 'Kontakty', icon: 'mail', group: 'settings' },
+  { to: '/admin/contacts', label: 'Kontakty', icon: 'users', group: 'settings' },
   { to: '/admin/categories', label: 'Kategorie', icon: 'tag', group: 'settings' },
   { to: '/admin/register', label: 'Nový účet', icon: 'user-plus', group: 'settings' },
 ];

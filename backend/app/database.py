@@ -11,6 +11,8 @@ except KeyError as e:
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
+    # Chyba dotazu končí v logu; hodnoty parametrů jsou jména a adresy lidí.
+    hide_parameters=True,
     connect_args={"charset": "utf8mb4", "init_command": "SET names utf8mb4"},
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -65,6 +65,8 @@ services:
       SLCR_API_TOKEN: ""
       SLCR_USERNAME: ""
       SLCR_PASSWORD: ""
+      # E-maily jen nanečisto: v databázi je kopie ostrých kontaktů.
+      MAIL_DRY_RUN: "1"
     volumes:
       - documents_data:/app/uploads/documents
     networks:

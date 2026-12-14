@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from email.utils import parseaddr
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -130,7 +131,7 @@ def _check_contact_email(value: str) -> str:
 
 
 class ContactCreate(BaseModel):
-    kind: Literal["official", "club"]
+    kind: Literal["official", "club", "other"]
     name: str
     position: str | None = None
     email: str
@@ -152,7 +153,7 @@ class ContactCreate(BaseModel):
 
 
 class ContactUpdate(BaseModel):
-    kind: Literal["official", "club"] | None = None
+    kind: Literal["official", "club", "other"] | None = None
     name: str | None = None
     position: str | None = None
     email: str | None = None
@@ -188,6 +189,113 @@ class AdminContact(BaseModel):
     position: str | None
     email: str
     sort_order: int
+
+
+# Předmět podle sloupce fuj_jmlp_mail; text jen proti omylem vloženému románu.
+_MAIL_SUBJECT_MAX = 160
+_MAIL_BODY_MAX = 20_000
+_MAIL_EXTRA_EMAILS_MAX = 50
+_GROUP_NAME_MAX = 80
+
+
+class MailContent(BaseModel):
+    subject: str
+    body: str
+    reply_to: str  # kam přijdou odpovědi příjemců
+
+    @field_validator("subject")
+    @classmethod
+    def subject_is_one_line(cls, value: str) -> str:
+        # Konec řádku v předmětu by hlavičku e-mailu rozdělil (a odeslání spadlo).
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise ValueError("Vyplňte předmět e-mailu.")
+        if len(cleaned) > _MAIL_SUBJECT_MAX:
+            raise ValueError(f"Předmět může mít nejvýš {_MAIL_SUBJECT_MAX} znaků.")
+        return cleaned
+
+    @field_validator("body")
+    @classmethod
+    def body_is_filled(cls, value: str) -> str:
+        cleaned = value.replace("\r\n", "\n").strip()
+        if not cleaned:
+            raise ValueError("Vyplňte text e-mailu.")
+        if len(cleaned) > _MAIL_BODY_MAX:
+            raise ValueError(f"Text může mít nejvýš {_MAIL_BODY_MAX} znaků.")
+        return cleaned
+
+    @field_validator("reply_to")
+    @classmethod
+    def reply_to_is_a_plain_address(cls, value: str) -> str:
+        cleaned = _check_contact_email(value)
+        # Jde přímo do hlavičky e-mailu: jen jedna adresa a bez diakritiky.
+        if not cleaned.isascii() or parseaddr(cleaned)[1] != cleaned:
+            raise ValueError("Zadejte adresu pro odpovědi ve tvaru jmeno@domena.cz.")
+        return cleaned
+
+
+class MailTest(MailContent):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def email_has_a_valid_shape(cls, value: str) -> str:
+        return _check_contact_email(value)
+
+
+class MailToContacts(MailContent):
+    contact_ids: list[int] = []
+    extra_emails: list[str] = []  # jednorázové adresy mimo kontakty
+
+    @field_validator("extra_emails")
+    @classmethod
+    def extra_emails_have_a_valid_shape(cls, value: list[str]) -> list[str]:
+        if len(value) > _MAIL_EXTRA_EMAILS_MAX:
+            raise ValueError(f"Dalších adres může být nejvýš {_MAIL_EXTRA_EMAILS_MAX}.")
+        for email in value:
+            if not _EMAIL_SHAPE.match(email) or parseaddr(email)[1] != email:
+                raise ValueError(f"Adresa {email[:60]} není ve tvaru jmeno@domena.cz.")
+        return value
+
+
+class ContactGroupWrite(BaseModel):
+    name: str
+    contact_ids: list[int]
+
+    @field_validator("name")
+    @classmethod
+    def name_is_filled(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise ValueError("Vyplňte název skupiny.")
+        if len(cleaned) > _GROUP_NAME_MAX:
+            raise ValueError(f"Název skupiny může mít nejvýš {_GROUP_NAME_MAX} znaků.")
+        return cleaned
+
+
+class ContactGroup(BaseModel):
+    id: int
+    name: str
+    contact_ids: list[int]
+
+
+class AdminMail(BaseModel):
+    id: int
+    audience: str  # "test" = zkušební, jinak vybraným příjemcům
+    subject: str
+    body: str
+    reply_to: str
+    recipients: list[str]
+    refused: list[str]
+    status: str  # "pending", "sent", "failed", "dry_run"
+    error: str | None
+    sent_by: str | None
+    created_at: datetime
+
+
+class MailOverview(BaseModel):
+    mode: Literal["live", "dry_run", "off"]
+    mails: list[AdminMail]
 
 
 class CategoryBase(BaseModel):

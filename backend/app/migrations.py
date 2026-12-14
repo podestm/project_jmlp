@@ -1416,6 +1416,59 @@ def _m_contacts(conn):
     logger.info("Migrace: fuj_jmlp_contact, kontaktů: %s", len(INITIAL_CONTACTS))
 
 
+def _m_mail(conn):
+    """Historie hromadných e-mailů (ADM-06): co, kdy, komu a jak odeslání dopadlo."""
+    if _table_exists(conn, "fuj_jmlp_mail"):
+        # První verze tabulky (jen na testu) adresu pro odpovědi neměla.
+        if not _column_exists(conn, "fuj_jmlp_mail", "reply_to"):
+            conn.execute(
+                text(
+                    "ALTER TABLE fuj_jmlp_mail "
+                    "ADD COLUMN reply_to VARCHAR(191) NOT NULL DEFAULT '' AFTER body"
+                )
+            )
+        return
+    conn.execute(
+        text("""
+        CREATE TABLE fuj_jmlp_mail (
+          id           BIGINT       NOT NULL AUTO_INCREMENT,
+          audience     VARCHAR(16)  NOT NULL,
+          subject      VARCHAR(160) NOT NULL,
+          body         MEDIUMTEXT   NOT NULL,
+          reply_to     VARCHAR(191) NOT NULL DEFAULT '',
+          content_hash CHAR(64)     NOT NULL,
+          recipients   MEDIUMTEXT   NOT NULL,
+          refused      MEDIUMTEXT   NOT NULL,
+          status       VARCHAR(16)  NOT NULL,
+          error        VARCHAR(255) NULL,
+          sent_by      BIGINT       NULL,
+          created_at   DATETIME     NOT NULL,
+          PRIMARY KEY (id),
+          KEY ix_mail_content (content_hash)
+        ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    )
+    logger.info("Migrace: fuj_jmlp_mail")
+
+
+def _m_contact_group(conn):
+    """Skupiny kontaktů pro hromadné e-maily (ADM-06)."""
+    if _table_exists(conn, "fuj_jmlp_contact_group"):
+        return
+    conn.execute(
+        text("""
+        CREATE TABLE fuj_jmlp_contact_group (
+          id          BIGINT      NOT NULL AUTO_INCREMENT,
+          name        VARCHAR(80) NOT NULL,
+          contact_ids TEXT        NOT NULL,
+          PRIMARY KEY (id),
+          UNIQUE KEY ux_contact_group_name (name)
+        ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    )
+    logger.info("Migrace: fuj_jmlp_contact_group")
+
+
 MIGRATIONS = (
     _m_legacy_schema,
     _m_registration_club_request_note,
@@ -1438,6 +1491,8 @@ MIGRATIONS = (
     _m_drop_actual_numbers,
     _m_race_published,
     _m_contacts,
+    _m_mail,
+    _m_contact_group,
 )
 
 

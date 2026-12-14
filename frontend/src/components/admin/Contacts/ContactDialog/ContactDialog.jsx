@@ -2,7 +2,7 @@ import { Button, Field, Input, Modal, RadioTiles } from '../../../ms/index.js';
 import { CONTACT_KINDS } from '../contacts.js';
 import styles from './ContactDialog.module.css';
 
-/** Nový kontakt, nebo úprava existujícího. Funkci má jen člen výboru. */
+/** Nový kontakt, nebo úprava existujícího. Klub funkci nemá. */
 export default function ContactDialog({
   editing,
   formData,
@@ -13,7 +13,7 @@ export default function ContactDialog({
 }) {
   const set = (name, value) => setFormData({ ...formData, [name]: value });
   const formId = 'kontakt-formular';
-  const isOfficial = formData.kind === 'official';
+  const isClub = formData.kind === 'club';
 
   return (
     <Modal
@@ -39,7 +39,7 @@ export default function ContactDialog({
           value={formData.kind}
           onChange={(value) => set('kind', value)}
         />
-        <Field label={isOfficial ? 'Jméno' : 'Název klubu'} required>
+        <Field label={isClub ? 'Název klubu' : 'Jméno'} required>
           <Input
             size="sm"
             required
@@ -47,7 +47,7 @@ export default function ContactDialog({
             onChange={(event) => set('name', event.target.value)}
           />
         </Field>
-        {isOfficial && (
+        {!isClub && (
           <Field label="Funkce">
             <Input
               size="sm"

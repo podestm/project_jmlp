@@ -97,6 +97,16 @@ CREATE TABLE `fuj_jmlp_contact` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fuj_jmlp_contact_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  `contact_ids` text NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ux_contact_group_name` (`name`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `fuj_jmlp_files` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `filename` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -111,6 +121,25 @@ CREATE TABLE `fuj_jmlp_files` (
   KEY `idx_file_type` (`file_type`),
   KEY `idx_uploaded_by` (`uploaded_by`),
   KEY `idx_uploaded_at` (`uploaded_at`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fuj_jmlp_mail` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `audience` varchar(16) NOT NULL,
+  `subject` varchar(160) NOT NULL,
+  `body` mediumtext NOT NULL,
+  `reply_to` varchar(191) NOT NULL DEFAULT '',
+  `content_hash` char(64) NOT NULL,
+  `recipients` mediumtext NOT NULL,
+  `refused` mediumtext NOT NULL,
+  `status` varchar(16) NOT NULL,
+  `error` varchar(255) DEFAULT NULL,
+  `sent_by` bigint DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_mail_content` (`content_hash`)
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

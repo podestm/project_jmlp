@@ -257,3 +257,20 @@ def test_moving_a_contact_to_the_clubs_drops_its_position(client, admin_headers,
 
     assert response.status_code == 200
     assert response.json()["position"] is None
+
+
+def test_a_mail_only_contact_is_never_on_the_public_page(client, admin_headers):
+    response = client.post(
+        ADMIN_URL,
+        headers=admin_headers,
+        json={
+            "kind": "other",
+            "name": "Eva Zkušební",
+            "position": "Rozhodčí",
+            "email": "eva@test.cz",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["position"] == "Rozhodčí"
+    assert client.get("/contacts").json() == {"officials": [], "clubs": []}

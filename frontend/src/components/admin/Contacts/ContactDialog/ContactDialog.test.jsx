@@ -19,7 +19,7 @@ function DialogWithState() {
 }
 
 describe('ContactDialog', () => {
-  it('asks for a position only for a committee member', async () => {
+  it('does not ask a club for a position', async () => {
     render(<DialogWithState />);
     expect(screen.getByLabelText(/Název klubu/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Funkce')).not.toBeInTheDocument();

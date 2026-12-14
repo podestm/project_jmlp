@@ -40,6 +40,12 @@ services:
       SLCR_USERNAME: ${SLCR_USERNAME:-}
       SLCR_PASSWORD: ${SLCR_PASSWORD:-}
       SLCR_DRY_RUN: ${SLCR_DRY_RUN:-}
+      # E-maily kontaktům (services/mailer.py, hodnoty viz backend/smtp.example) - prázdné = vypnuté
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - documents_data:/app/uploads/documents
     networks:
