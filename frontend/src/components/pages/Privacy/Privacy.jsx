@@ -1,19 +1,13 @@
 import { Link } from 'react-router-dom';
-import { Badge, Container, PageHeader, Paska, Screen } from '../../ms/index.js';
+import { Container, PageHeader, Paska, Screen } from '../../ms/index.js';
 import { usePageMeta } from '../../../hooks/usePageMeta.js';
 import { PAGE_META } from '../../../seo/pageMeta.js';
 import { PRIVACY_EFFECTIVE, PRIVACY_INTRO, PRIVACY_SECTIONS } from './privacy.js';
 import styles from './Privacy.module.css';
 
-/** Jeden úsek textu z privacy.js: řetězec, místo k doplnění, nebo odkaz. */
+/** Jeden úsek textu z privacy.js: řetězec, nebo odkaz. */
 function Segment({ segment }) {
   if (typeof segment === 'string') return segment;
-  if (segment.todo)
-    return (
-      <Badge tone="dry" size="sm" icon="warning" className={styles.todo}>
-        {segment.todo}
-      </Badge>
-    );
   if (segment.to) return <Link to={segment.to}>{segment.link}</Link>;
   return (
     <a href={segment.href} target="_blank" rel="noopener noreferrer">

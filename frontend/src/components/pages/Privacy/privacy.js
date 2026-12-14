@@ -2,12 +2,7 @@ import { ORGANIZER } from '../Contacts/contacts.js';
 
 // Text stránky Ochrana osobních údajů (/ochrana-osobnich-udaju).
 //
-// Odstavec i položka seznamu je pole úseků: řetězec = text, todo(…) = místo,
-// které musí pořadatel doplnit (na stránce svítí jako žlutý štítek „Doplnit“),
-// link(…) = odkaz. Všechna místa k doplnění jsou tady, nikde jinde.
-
-/** Místo k doplnění – na stránce jantarový štítek, aby se nedalo přehlédnout. */
-const todo = (text) => ({ todo: text });
+// Odstavec i položka seznamu je pole úseků: řetězec = text, link(…) = odkaz.
 /** Odkaz: `to` v rámci webu, `href` ven. */
 const link = (label, target) => ({ link: label, ...target });
 
@@ -128,9 +123,4 @@ export const PRIVACY_SECTIONS = [
   },
 ];
 
-// Datum se doplní při nasazení redesignu na produkci (jmlp.cz) – platí od toho dne.
-export const PRIVACY_EFFECTIVE = [
-  'Tyto informace platí od ',
-  todo('DOPLNIT datum nasazení na produkci'),
-  '.',
-];
+export const PRIVACY_EFFECTIVE = ['Tyto informace platí od 1. 1. 2026.'];
