@@ -44,13 +44,6 @@
   color: var(--ms-navy);
 }
 
-/* Štítek „Doplnit“ v řádku textu; dlouhý text smí zalomit. */
-.todo {
-  align-self: auto;
-  vertical-align: middle;
-  white-space: normal;
-}
-
 .effective {
   padding-block-start: var(--ms-space-5);
   border-block-start: 1px solid var(--ms-line);

@@ -26,9 +26,10 @@ describe('Privacy', () => {
     expect(document.title).toBe('Ochrana osobních údajů · Jihomoravský lyžařský pohár');
   });
 
-  it('místa k doplnění jsou vidět jako štítky', () => {
+  it('shows the effective date and nothing left to fill in', () => {
     renderPrivacy();
-    expect(screen.getAllByText(/^DOPLNIT/).length).toBe(1);
+    expect(screen.getByText('Tyto informace platí od 1. 1. 2026.')).toBeInTheDocument();
+    expect(screen.queryByText(/DOPLNIT/)).toBeNull();
   });
 
   it('dotazy směřuje na soutěžní výbor v Kontaktech, ÚOOÚ odkazem ven', () => {
