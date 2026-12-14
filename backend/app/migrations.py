@@ -1451,6 +1451,24 @@ def _m_mail(conn):
     logger.info("Migrace: fuj_jmlp_mail")
 
 
+def _m_contact_group(conn):
+    """Skupiny kontaktů pro hromadné e-maily (ADM-06)."""
+    if _table_exists(conn, "fuj_jmlp_contact_group"):
+        return
+    conn.execute(
+        text("""
+        CREATE TABLE fuj_jmlp_contact_group (
+          id          BIGINT      NOT NULL AUTO_INCREMENT,
+          name        VARCHAR(80) NOT NULL,
+          contact_ids TEXT        NOT NULL,
+          PRIMARY KEY (id),
+          UNIQUE KEY ux_contact_group_name (name)
+        ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    )
+    logger.info("Migrace: fuj_jmlp_contact_group")
+
+
 MIGRATIONS = (
     _m_legacy_schema,
     _m_registration_club_request_note,
@@ -1474,6 +1492,7 @@ MIGRATIONS = (
     _m_race_published,
     _m_contacts,
     _m_mail,
+    _m_contact_group,
 )
 
 

@@ -71,7 +71,10 @@ export function useContactManagement({ confirm }) {
   const deleteContact = async (contact) => {
     const confirmed = await confirm({
       title: `Smazat kontakt ${contact.name}?`,
-      message: 'Kontakt zmizí ze stránky Kontakty a nedostane hromadné e-maily.',
+      message:
+        contact.kind === 'other'
+          ? 'Kontakt už nedostane hromadné e-maily.'
+          : 'Kontakt zmizí ze stránky Kontakty a nedostane hromadné e-maily.',
       confirmLabel: 'Smazat kontakt',
       danger: true,
       icon: 'trash',

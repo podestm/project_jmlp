@@ -1,0 +1,11 @@
+.name {
+  font-weight: 700;
+  color: var(--ms-ink);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ms-space-2);
+}

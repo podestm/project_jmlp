@@ -131,7 +131,7 @@ def _check_contact_email(value: str) -> str:
 
 
 class ContactCreate(BaseModel):
-    kind: Literal["official", "club"]
+    kind: Literal["official", "club", "other"]
     name: str
     position: str | None = None
     email: str
@@ -153,7 +153,7 @@ class ContactCreate(BaseModel):
 
 
 class ContactUpdate(BaseModel):
-    kind: Literal["official", "club"] | None = None
+    kind: Literal["official", "club", "other"] | None = None
     name: str | None = None
     position: str | None = None
     email: str | None = None
@@ -194,6 +194,8 @@ class AdminContact(BaseModel):
 # Předmět podle sloupce fuj_jmlp_mail; text jen proti omylem vloženému románu.
 _MAIL_SUBJECT_MAX = 160
 _MAIL_BODY_MAX = 20_000
+_MAIL_EXTRA_EMAILS_MAX = 50
+_GROUP_NAME_MAX = 80
 
 
 class MailContent(BaseModel):
@@ -242,12 +244,44 @@ class MailTest(MailContent):
 
 
 class MailToContacts(MailContent):
-    audience: Literal["all", "clubs", "officials"]
+    contact_ids: list[int] = []
+    extra_emails: list[str] = []  # jednorázové adresy mimo kontakty
+
+    @field_validator("extra_emails")
+    @classmethod
+    def extra_emails_have_a_valid_shape(cls, value: list[str]) -> list[str]:
+        if len(value) > _MAIL_EXTRA_EMAILS_MAX:
+            raise ValueError(f"Dalších adres může být nejvýš {_MAIL_EXTRA_EMAILS_MAX}.")
+        for email in value:
+            if not _EMAIL_SHAPE.match(email) or parseaddr(email)[1] != email:
+                raise ValueError(f"Adresa {email[:60]} není ve tvaru jmeno@domena.cz.")
+        return value
+
+
+class ContactGroupWrite(BaseModel):
+    name: str
+    contact_ids: list[int]
+
+    @field_validator("name")
+    @classmethod
+    def name_is_filled(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise ValueError("Vyplňte název skupiny.")
+        if len(cleaned) > _GROUP_NAME_MAX:
+            raise ValueError(f"Název skupiny může mít nejvýš {_GROUP_NAME_MAX} znaků.")
+        return cleaned
+
+
+class ContactGroup(BaseModel):
+    id: int
+    name: str
+    contact_ids: list[int]
 
 
 class AdminMail(BaseModel):
     id: int
-    audience: str  # "all", "clubs", "officials", "test"
+    audience: str  # "test" = zkušební, jinak vybraným příjemcům
     subject: str
     body: str
     reply_to: str
@@ -261,7 +295,6 @@ class AdminMail(BaseModel):
 
 class MailOverview(BaseModel):
     mode: Literal["live", "dry_run", "off"]
-    audience_counts: dict[str, int]
     mails: list[AdminMail]
 
 

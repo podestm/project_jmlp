@@ -42,6 +42,7 @@ TABLES = [
     "fuj_jmlp_category",
     "fuj_jmlp_club",
     "fuj_jmlp_contact",
+    "fuj_jmlp_contact_group",
     "fuj_jmlp_files",
     "fuj_jmlp_mail",
     "fuj_jmlp_posts",

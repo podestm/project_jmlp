@@ -97,6 +97,16 @@ CREATE TABLE `fuj_jmlp_contact` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fuj_jmlp_contact_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  `contact_ids` text NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ux_contact_group_name` (`name`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `fuj_jmlp_files` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `filename` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

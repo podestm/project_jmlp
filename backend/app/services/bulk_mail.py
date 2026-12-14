@@ -2,17 +2,19 @@
 
 import hashlib
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from .mailer import MailRejected, MailUnconfirmed, mail_mode, send_mail
 
+# Komu e-mail šel: zkouška na jednu adresu, nebo vybraní příjemci.
 TEST_AUDIENCE = "test"
-# Druh kontaktu pro každou skupinu příjemců; None = všechny kontakty.
-_AUDIENCE_KINDS = {"all": None, "clubs": "club", "officials": "official"}
+CONTACTS_AUDIENCE = "contacts"
 
 # Kolik posledních e-mailů ukazuje historie.
 HISTORY_LIMIT = 50
@@ -20,30 +22,37 @@ HISTORY_LIMIT = 50
 # `pending`: odesílání začalo a výsledek neznáme (běží, spadlo spojení nebo server).
 # `failed` je jediný stav, kdy e-mail jistě neodešel. `dry_run`: jen nanečisto.
 
+# Výběr příjemců a zápis do historie nesmí dělat dva workery najednou (dvojklik).
+_SEND_LOCK = "jmlp_bulk_mail"
+_SEND_LOCK_TIMEOUT_SECONDS = 10
+
 
 class MailConflict(Exception):
     """E-mail teď poslat nejde: chybí zkouška, nebo už odešel."""
 
 
-def audience_recipients(db: Session, audience: str) -> list[str]:
-    """Adresy skupiny bez opakování - člen výboru může mít stejnou adresu jako klub."""
-    kind = _AUDIENCE_KINDS[audience]
+def _contact_emails(db: Session, contact_ids: list[int]) -> list[str]:
+    if not contact_ids:
+        return []
     rows = db.execute(
-        text("""
-        SELECT email FROM fuj_jmlp_contact
-        WHERE :kind IS NULL OR kind = :kind
-        ORDER BY kind DESC, sort_order, id
-    """),
-        {"kind": kind},
-    ).scalars()
+        text("SELECT id, email FROM fuj_jmlp_contact WHERE id IN :ids ORDER BY id").bindparams(
+            bindparam("ids", expanding=True)
+        ),
+        {"ids": contact_ids},
+    ).all()
+    if len(rows) != len(set(contact_ids)):
+        raise MailConflict(
+            "Některý z vybraných kontaktů mezitím někdo smazal, zkontrolujte výběr a odešlete znovu."
+        )
+    return [row.email for row in rows]
+
+
+def _unique_emails(emails: list[str]) -> list[str]:
+    """Bez opakování - člen výboru může mít stejnou adresu jako klub."""
     unique: dict[str, str] = {}
-    for email in rows:
+    for email in emails:
         unique.setdefault(email.strip().lower(), email.strip())
     return list(unique.values())
-
-
-def audience_counts(db: Session) -> dict[str, int]:
-    return {audience: len(audience_recipients(db, audience)) for audience in _AUDIENCE_KINDS}
 
 
 def _content_hash(subject: str, body: str) -> str:
@@ -96,6 +105,26 @@ def _was_tested(db: Session, *, subject: str, body: str, reply_to: str) -> bool:
     )
 
 
+def _already_received(db: Session, *, subject: str, body: str) -> set[str]:
+    """Adresy (malými písmeny), kterým stejný e-mail odešel nebo mohl odejít."""
+    rows = db.execute(
+        text("""
+        SELECT recipients, refused FROM fuj_jmlp_mail
+        WHERE audience <> :test AND content_hash = :hash AND status <> 'failed'
+          AND (:dry_run OR status <> 'dry_run')
+    """),
+        {
+            "test": TEST_AUDIENCE,
+            "hash": _content_hash(subject, body),
+            "dry_run": mail_mode() == "dry_run",
+        },
+    )
+    received: set[str] = set()
+    for row in rows:
+        received |= set(json.loads(row.recipients)) - set(json.loads(row.refused))
+    return {email.lower() for email in received}
+
+
 def _start_log(
     db: Session,
     *,
@@ -105,26 +134,14 @@ def _start_log(
     reply_to: str,
     recipients: list[str],
     admin_id: int,
-) -> int | None:
-    """Zapíše začátek odesílání; None, když stejný e-mail už kontaktům odešel.
-
-    Nerozhoduje, které skupině: skupiny se překrývají (kluby jsou i ve „všech“,
-    člen výboru mívá adresu klubu), takže by ho někdo dostal dvakrát.
-    Kontrola i zápis jsou jeden příkaz: dvojklik nebo opakovaný požadavek jde na
-    jiný worker a dva oddělené příkazy by oba prošly. Zkušebních smí být kolik chce.
-    """
+) -> int:
     result = db.execute(
         text("""
         INSERT INTO fuj_jmlp_mail
           (audience, subject, body, reply_to, content_hash, recipients, refused, status, sent_by,
            created_at)
-        SELECT :audience, :subject, :body, :reply_to, :hash, :recipients, '[]', 'pending', :admin_id, :now
-        FROM DUAL
-        WHERE :audience = :test OR NOT EXISTS (
-          SELECT 1 FROM fuj_jmlp_mail
-          WHERE audience <> :test AND content_hash = :hash AND status <> 'failed'
-            AND (:dry_run OR status <> 'dry_run')
-        )
+        VALUES (:audience, :subject, :body, :reply_to, :hash, :recipients, '[]', 'pending',
+                :admin_id, :now)
     """),
         {
             "audience": audience,
@@ -135,12 +152,24 @@ def _start_log(
             "recipients": json.dumps(recipients, ensure_ascii=False),
             "admin_id": admin_id,
             "now": datetime.now(UTC).replace(tzinfo=None),
-            "test": TEST_AUDIENCE,
-            "dry_run": mail_mode() == "dry_run",
         },
     )
-    db.commit()
-    return result.lastrowid if result.rowcount else None
+    return result.lastrowid
+
+
+@contextmanager
+def _send_lock(db: Session) -> Iterator[None]:
+    """Pojmenovaný zámek MySQL. Drží ho spojení, uvnitř se proto nesmí commitovat."""
+    acquired = db.execute(
+        text("SELECT GET_LOCK(:name, :timeout)"),
+        {"name": _SEND_LOCK, "timeout": _SEND_LOCK_TIMEOUT_SECONDS},
+    ).scalar()
+    if acquired != 1:
+        raise MailConflict("Právě se odesílá jiný e-mail, zkuste to za chvíli.")
+    try:
+        yield
+    finally:
+        db.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": _SEND_LOCK})
 
 
 def _finish_log(
@@ -163,30 +192,16 @@ def _finish_log(
 
 def _deliver(
     db: Session,
+    mail_id: int,
     *,
-    audience: str,
     subject: str,
     body: str,
     reply_to: str,
     recipients: list[str],
-    admin_id: int,
     to: str | None = None,
 ) -> None:
-    mode = mail_mode()
-    if mode == "off":
-        raise MailRejected("Odesílání e-mailů není na serveru nastavené.")
-    mail_id = _start_log(
-        db,
-        audience=audience,
-        subject=subject,
-        body=body,
-        reply_to=reply_to,
-        recipients=recipients,
-        admin_id=admin_id,
-    )
-    if mail_id is None:
-        raise MailConflict("Stejný e-mail už kontaktům odešel, podívejte se do historie.")
-    if mode == "dry_run":
+    """Odešle e-mail už zapsaný v historii a doplní k němu výsledek."""
+    if mail_mode() == "dry_run":
         _finish_log(db, mail_id, status="dry_run")
         return
     try:
@@ -202,37 +217,56 @@ def _deliver(
     _finish_log(db, mail_id, status="sent", refused=refused)
 
 
+def _require_mailbox() -> None:
+    if mail_mode() == "off":
+        raise MailRejected("Odesílání e-mailů není na serveru nastavené.")
+
+
 def send_test(
     db: Session, *, subject: str, body: str, reply_to: str, email: str, admin_id: int
 ) -> None:
     """Zkušební e-mail na jednu adresu."""
-    _deliver(
-        db,
-        audience=TEST_AUDIENCE,
-        subject=subject,
-        body=body,
-        reply_to=reply_to,
-        recipients=[email],
-        admin_id=admin_id,
-        to=email,
-    )
+    _require_mailbox()
+    content = {"subject": subject, "body": body, "reply_to": reply_to, "recipients": [email]}
+    mail_id = _start_log(db, audience=TEST_AUDIENCE, admin_id=admin_id, **content)
+    db.commit()
+    _deliver(db, mail_id, to=email, **content)
 
 
 def send_to_contacts(
-    db: Session, *, subject: str, body: str, reply_to: str, audience: str, admin_id: int
+    db: Session,
+    *,
+    subject: str,
+    body: str,
+    reply_to: str,
+    contact_ids: list[int],
+    extra_emails: list[str],
+    admin_id: int,
 ) -> None:
-    """Pošle e-mail skupině kontaktů. Stejný text musí mít za sebou zkušební odeslání."""
-    recipients = audience_recipients(db, audience)
-    if not recipients:
-        raise MailConflict("V této skupině není žádný kontakt.")
+    """Pošle e-mail vybraným kontaktům a dopsaným adresám.
+
+    Stejný text musí mít za sebou zkušební odeslání. Kdo ho už dostal (nebo
+    mohl dostat), toho vynechá - dá se tak bezpečně doposlat dalším lidem.
+    """
+    _require_mailbox()
+    selected = _unique_emails([*_contact_emails(db, contact_ids), *extra_emails])
+    if not selected:
+        raise MailConflict("Vyberte aspoň jednoho příjemce.")
     if not _was_tested(db, subject=subject, body=body, reply_to=reply_to):
         raise MailConflict("Nejdřív si tento text pošlete jako zkušební e-mail.")
-    _deliver(
-        db,
-        audience=audience,
-        subject=subject,
-        body=body,
-        reply_to=reply_to,
-        recipients=recipients,
-        admin_id=admin_id,
-    )
+    with _send_lock(db):
+        received = _already_received(db, subject=subject, body=body)
+        recipients = [email for email in selected if email.lower() not in received]
+        if not recipients:
+            raise MailConflict(
+                "Stejný e-mail už všem vybraným odešel nebo mohl odejít, podívejte se do historie."
+            )
+        content = {
+            "subject": subject,
+            "body": body,
+            "reply_to": reply_to,
+            "recipients": recipients,
+        }
+        mail_id = _start_log(db, audience=CONTACTS_AUDIENCE, admin_id=admin_id, **content)
+    db.commit()
+    _deliver(db, mail_id, **content)

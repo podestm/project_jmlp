@@ -1,0 +1,56 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ms-space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-block-end: var(--ms-space-2);
+  padding: 0;
+  font-family: var(--ms-font-display);
+  font-size: var(--ms-fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ms-ink);
+}
+
+.search {
+  flex: 1 1 200px;
+  inline-size: auto;
+  min-inline-size: 0;
+}
+
+.list {
+  max-block-size: 320px;
+  overflow-y: auto;
+  padding: var(--ms-space-3) var(--ms-space-4);
+  border: 1px solid var(--ms-line);
+  border-radius: var(--ms-radius-control);
+  background: var(--ms-surface-page);
+}
+
+.heading {
+  padding-block: var(--ms-space-2) 0;
+  font-size: var(--ms-fs-sm);
+  font-weight: 700;
+  color: var(--ms-ink-body);
+}
+
+.contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  column-gap: var(--ms-space-4);
+}
+
+.contact {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  color: var(--ms-ink-body);
+}

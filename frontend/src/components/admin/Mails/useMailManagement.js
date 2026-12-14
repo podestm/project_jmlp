@@ -1,18 +1,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminAPI } from '../../../config/api.js';
-import { AUDIENCE_LABELS, emptyMail, mailContent, recipientsDative } from './mails.js';
+import { emptyMail, mailContent } from './mails.js';
+import { countRecipients, parseEmails, recipientsDative, skippedNote } from './recipients.js';
 
 const URL = '/api/admin/mails';
 
+/** Hláška po odeslání vybraným příjemcům. */
+const sentMessage = (mail, skipped) => {
+  const notes = [
+    mail.status === 'dry_run'
+      ? 'Odeslání proběhlo nanečisto, e-mail neodešel.'
+      : `E-mail odeslán ${recipientsDative(mail.recipients.length - mail.refused.length)}.`,
+    mail.refused.length > 0 && `Server odmítl tyto adresy: ${mail.refused.join(', ')}.`,
+    skipped > 0 && skippedNote(skipped),
+  ].filter(Boolean);
+  const type =
+    mail.refused.length > 0
+      ? 'warning'
+      : mail.status === 'dry_run' || skipped > 0
+        ? 'info'
+        : 'success';
+  return { type, text: notes.join(' ') };
+};
+
 /**
  * Data a akce hromadných e-mailů: rozepsaný e-mail, zkušební odeslání,
- * odeslání skupině kontaktů a historie.
+ * odeslání vybraným příjemcům a historie.
  * @param {{confirm: Function, adminEmail: string}} options - confirm z useConfirm,
  *   adminEmail = předvyplněná adresa pro zkušební e-mail i pro odpovědi
  */
 export function useMailManagement({ confirm, adminEmail }) {
   // null = ještě nenačteno (nebo se to nepovedlo)
   const [overview, setOverview] = useState(null);
+  const [contacts, setContacts] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [form, setForm] = useState(() => emptyMail({ replyTo: adminEmail, email: adminEmail }));
   // 'test' | 'contacts' | null – co se právě odesílá
   const [sending, setSending] = useState(null);
@@ -20,7 +41,19 @@ export function useMailManagement({ confirm, adminEmail }) {
 
   const load = useCallback(async () => {
     try {
-      setOverview(await AdminAPI.get(URL));
+      const [nextContacts, nextGroups, nextOverview] = await Promise.all([
+        AdminAPI.get('/api/admin/contacts'),
+        AdminAPI.get('/api/admin/contact-groups'),
+        AdminAPI.get(URL),
+      ]);
+      setContacts(nextContacts);
+      // Mezitím smazaný kontakt by ve výběru zůstal neviditelně.
+      setForm((current) => ({
+        ...current,
+        contactIds: current.contactIds.filter((id) => nextContacts.some((c) => c.id === id)),
+      }));
+      setGroups(nextGroups);
+      setOverview(nextOverview);
     } catch (err) {
       setMessage({ type: 'danger', text: err.message });
     }
@@ -61,32 +94,53 @@ export function useMailManagement({ confirm, adminEmail }) {
   };
 
   const sendToContacts = async () => {
-    const { audience } = form;
     const content = mailContent(form);
-    const recipients = recipientsDative(overview.audience_counts[audience]);
+    const { selected, remaining } = countRecipients(contacts, form, overview);
+    const skipped = selected - remaining;
     const confirmed = await confirm({
-      title: `Odeslat e-mail ${recipients}?`,
-      message: `„${content.subject}“ · ${AUDIENCE_LABELS[audience]}. Odeslaný e-mail nejde vzít zpět.`,
+      title: `Odeslat e-mail ${recipientsDative(remaining)}?`,
+      message: [
+        `„${content.subject}“. Odeslaný e-mail nejde vzít zpět.`,
+        skipped > 0 && skippedNote(skipped),
+      ]
+        .filter(Boolean)
+        .join(' '),
       confirmLabel: 'Odeslat e-mail',
       icon: 'mail',
       // Enter ze zvyku nesmí rozeslat e-mail všem klubům.
       danger: true,
     });
     if (!confirmed) return;
-    const mail = await send('contacts', URL, { ...content, audience });
+    const mail = await send('contacts', URL, {
+      ...content,
+      contact_ids: form.contactIds,
+      extra_emails: parseEmails(form.extraEmails),
+    });
     if (!mail) return;
     setForm(emptyMail(form));
-    if (mail.status === 'dry_run') {
-      setMessage({ type: 'info', text: 'Odeslání proběhlo nanečisto, e-mail neodešel' });
-    } else if (mail.refused.length > 0) {
-      setMessage({
-        type: 'warning',
-        text: `E-mail odeslán, server odmítl tyto adresy: ${mail.refused.join(', ')}`,
-      });
-    } else {
-      setMessage({ type: 'success', text: `E-mail odeslán ${recipients}` });
-    }
+    setMessage(sentMessage(mail, selected - mail.recipients.length));
   };
 
-  return { overview, form, setForm, sending, message, setMessage, sendTest, sendToContacts };
+  /** Text z historie zpátky do formuláře – doslova, jinak by ho už obeslaní dostali znovu. */
+  const reuse = (mail) =>
+    setForm((current) => ({
+      ...current,
+      subject: mail.subject,
+      body: mail.body,
+      replyTo: mail.reply_to || current.replyTo,
+    }));
+
+  return {
+    overview,
+    contacts,
+    groups,
+    form,
+    setForm,
+    sending,
+    message,
+    setMessage,
+    sendTest,
+    sendToContacts,
+    reuse,
+  };
 }

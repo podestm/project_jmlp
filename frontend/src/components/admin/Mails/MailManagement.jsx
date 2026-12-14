@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../config/auth.jsx';
 import { useConfirm } from '../../../hooks/useConfirm.jsx';
 import { Alert, EmptyState, LoadingState, Paska } from '../../ms/index.js';
@@ -15,14 +15,28 @@ const MODE_ALERTS = {
   dry_run: { type: 'info', title: 'Zkušební web: e-maily se neodesílají, jen se zapíší' },
 };
 
-/** E-maily: zpráva kontaktům (výbor a kluby ze stránky Kontakty) a historie. */
+/** E-maily: zpráva vybraným kontaktům a historie. */
 export function MailManagement() {
   const { admin } = useAuth();
   const { confirm, confirmElement } = useConfirm();
   const mm = useMailManagement({ confirm, adminEmail: admin?.email });
   const [opened, setOpened] = useState(null);
+  // Kolikrát se text vrátil z historie: pokaždé odrolovat k formuláři nahoře.
+  const [reuseCount, setReuseCount] = useState(0);
+  const formRef = useRef(null);
   const { overview } = mm;
   const modeAlert = overview && MODE_ALERTS[overview.mode];
+
+  // V efektu, ne v obsluze: zavřený dialog nejdřív vrátí fokus (a stránku) do historie.
+  useEffect(() => {
+    if (reuseCount > 0) formRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [reuseCount]);
+
+  const handleReuse = () => {
+    mm.reuse(opened);
+    setOpened(null);
+    setReuseCount((count) => count + 1);
+  };
 
   return (
     <AdminPage title="E-maily">
@@ -39,14 +53,18 @@ export function MailManagement() {
       {!overview && !mm.message && <LoadingState label="Načítám e-maily…" />}
       {overview && (
         <>
-          <MailForm
-            overview={overview}
-            form={mm.form}
-            setForm={mm.setForm}
-            sending={mm.sending}
-            onSendTest={mm.sendTest}
-            onSendToContacts={mm.sendToContacts}
-          />
+          <div ref={formRef}>
+            <MailForm
+              overview={overview}
+              contacts={mm.contacts}
+              groups={mm.groups}
+              form={mm.form}
+              setForm={mm.setForm}
+              sending={mm.sending}
+              onSendTest={mm.sendTest}
+              onSendToContacts={mm.sendToContacts}
+            />
+          </div>
           <section className={styles.history}>
             <Paska>Historie</Paska>
             {overview.mails.length === 0 ? (
@@ -57,7 +75,7 @@ export function MailManagement() {
           </section>
         </>
       )}
-      {opened && <MailDetail mail={opened} onClose={() => setOpened(null)} />}
+      {opened && <MailDetail mail={opened} onReuse={handleReuse} onClose={() => setOpened(null)} />}
       {confirmElement}
     </AdminPage>
   );

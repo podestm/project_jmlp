@@ -17,7 +17,6 @@ router = APIRouter(prefix="/mails", tags=["admin-mails"])
 def _overview(db: Session) -> schemas.MailOverview:
     return schemas.MailOverview(
         mode=mail_mode(),
-        audience_counts=bulk_mail.audience_counts(db),
         mails=bulk_mail.list_mails(db),
     )
 

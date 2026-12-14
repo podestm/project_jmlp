@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceOptions, isTested, mailContent, mailStatus, recipientsDative } from './mails.js';
+import { isTested, mailContent, mailStatus } from './mails.js';
 
 const FORM = {
   audience: 'all',
@@ -32,7 +32,7 @@ describe('mails', () => {
     expect(isTested({ ...FORM, body: 'Dobrý den' }, live())).toBe(false);
     expect(isTested({ ...FORM, replyTo: 'preklep@example.com' }, live())).toBe(false);
     expect(isTested(FORM, live({ status: 'failed' }))).toBe(false);
-    expect(isTested(FORM, live({ audience: 'clubs' }))).toBe(false);
+    expect(isTested(FORM, live({ audience: 'contacts' }))).toBe(false);
     expect(isTested(FORM, live({ status: 'dry_run' }))).toBe(false);
     expect(isTested(FORM, { ...live({ status: 'dry_run' }), mode: 'dry_run' })).toBe(true);
   });
@@ -41,14 +41,5 @@ describe('mails', () => {
     expect(mailStatus({ status: 'sent', refused: [] }).label).toBe('Odesláno');
     expect(mailStatus({ status: 'sent', refused: ['a@test.cz'] }).label).toBe('Odesláno jen části');
     expect(mailStatus({ status: 'pending', refused: [] }).label).toBe('Nepotvrzeno');
-  });
-
-  it('names the number of recipients', () => {
-    expect(recipientsDative(1)).toBe('1 příjemci');
-    expect(recipientsDative(27)).toBe('27 příjemcům');
-    expect(audienceOptions({ all: 3, clubs: 2, officials: 1 })[1]).toEqual({
-      value: 'clubs',
-      label: 'Kluby (2)',
-    });
   });
 });
