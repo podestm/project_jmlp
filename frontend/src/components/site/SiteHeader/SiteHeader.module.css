@@ -22,8 +22,8 @@
 
 .logo {
   flex-shrink: 0;
-  inline-size: 40px;
-  block-size: 40px;
+  inline-size: 52px;
+  block-size: 52px;
 }
 
 .brandText {
@@ -116,8 +116,8 @@
   }
 
   .logo {
-    inline-size: 32px;
-    block-size: 32px;
+    inline-size: 42px;
+    block-size: 42px;
   }
 
   .brandText {
