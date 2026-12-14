@@ -25,10 +25,11 @@ Template:
   Table `fuj_jmlp_mail` (owner approved), services mailer.py + bulk_mail.py. The test instance only does dry runs.
   Mailbox info@jmlp.cz (Forpsi) works; SPF, DKIM and DMARC pass for a mail sent from its webmail.
 - Verified: backend and frontend suites; screen checked in a browser with mocked data (desktop, 390 and 360 px).
-  code-reviewer findings fixed (overlapping groups, subject folding, uncertain results). The app has not sent
-  a real mail yet.
+  code-reviewer findings fixed (overlapping groups, subject folding, uncertain results).
 - SMTP_* and MAIL_FROM are passed through docker-compose.server.yml (owner approved).
-- Next: a real test send from production by the owner, then set ADM-06 to passing.
+- On production since PR #33. The owner confirmed a real test mail from production and that info@jmlp.cz is
+  forwarded to them (set at Forpsi). ADM-06 is passing.
+- Next: nothing open for ADM-06.
 - Blocked / decisions needed: none.
 
 ## 2026-12-13 — Owner-approved hotfixes on production (harness rules)
