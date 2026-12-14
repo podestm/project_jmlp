@@ -27,8 +27,9 @@ Template:
 - Verified: backend and frontend suites; screen checked in a browser with mocked data (desktop, 390 and 360 px).
   code-reviewer findings fixed (overlapping groups, subject folding, uncertain results). The app has not sent
   a real mail yet.
-- Next: pass SMTP_* and MAIL_FROM through docker-compose.server.yml, then a real test send from production.
-- Blocked / decisions needed: the production compose change needs the owner's consent.
+- SMTP_* and MAIL_FROM are passed through docker-compose.server.yml (owner approved).
+- Next: a real test send from production by the owner, then set ADM-06 to passing.
+- Blocked / decisions needed: none.
 
 ## 2026-12-13 — Owner-approved hotfixes on production (harness rules)
 - Done: AGENTS.md "Hotfix on production": edits in the production checkout only with the owner's explicit
