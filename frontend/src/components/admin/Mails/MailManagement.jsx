@@ -1,0 +1,64 @@
+import { useState } from 'react';
+import { useAuth } from '../../../config/auth.jsx';
+import { useConfirm } from '../../../hooks/useConfirm.jsx';
+import { Alert, EmptyState, LoadingState, Paska } from '../../ms/index.js';
+import AdminPage from '../frame/AdminPage/AdminPage.jsx';
+import { MailDetail } from './MailDetail/MailDetail.jsx';
+import { MailForm } from './MailForm/MailForm.jsx';
+import { MailHistory } from './MailHistory/MailHistory.jsx';
+import { useMailManagement } from './useMailManagement.js';
+import styles from './MailManagement.module.css';
+
+// Server neodesílá doopravdy: stav, o kterém musí správce vědět předem.
+const MODE_ALERTS = {
+  off: { type: 'warning', title: 'Odesílání e-mailů není na serveru nastavené' },
+  dry_run: { type: 'info', title: 'Zkušební web: e-maily se neodesílají, jen se zapíší' },
+};
+
+/** E-maily: zpráva kontaktům (výbor a kluby ze stránky Kontakty) a historie. */
+export function MailManagement() {
+  const { admin } = useAuth();
+  const { confirm, confirmElement } = useConfirm();
+  const mm = useMailManagement({ confirm, testEmail: admin?.email });
+  const [opened, setOpened] = useState(null);
+  const { overview } = mm;
+  const modeAlert = overview && MODE_ALERTS[overview.mode];
+
+  return (
+    <AdminPage title="E-maily">
+      {modeAlert && <Alert compact {...modeAlert} />}
+      {mm.message && (
+        <Alert
+          key={mm.message.text}
+          type={mm.message.type}
+          compact
+          title={mm.message.text}
+          onDismiss={overview ? () => mm.setMessage(null) : undefined}
+        />
+      )}
+      {!overview && !mm.message && <LoadingState label="Načítám e-maily…" />}
+      {overview && (
+        <>
+          <MailForm
+            overview={overview}
+            form={mm.form}
+            setForm={mm.setForm}
+            sending={mm.sending}
+            onSendTest={mm.sendTest}
+            onSendToContacts={mm.sendToContacts}
+          />
+          <section className={styles.history}>
+            <Paska>Historie</Paska>
+            {overview.mails.length === 0 ? (
+              <EmptyState icon="inbox" title="Zatím žádné e-maily" />
+            ) : (
+              <MailHistory mails={overview.mails} onOpen={setOpened} />
+            )}
+          </section>
+        </>
+      )}
+      {opened && <MailDetail mail={opened} onClose={() => setOpened(null)} />}
+      {confirmElement}
+    </AdminPage>
+  );
+}

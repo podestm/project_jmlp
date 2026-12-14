@@ -44,6 +44,11 @@ FastAPI app in `app/`. Read the root [AGENTS.md](../AGENTS.md) first; this file 
 - **Registration import** (`services/registration_import.py`) reads exactly the columns the export writes
   (shared `CSV_COLUMNS`). It never creates or edits a racer: an unmatched row is reported, because a typo
   would become a duplicate child in the registry. Without `dry_run=false` it writes nothing.
+- **Bulk e-mail** (`services/bulk_mail.py`, `mailer.py`): contacts get one message with the addresses only in the
+  envelope (they never see each other). The text must have been sent as a test first, and the same text never
+  goes to contacts twice, not even to another group (groups overlap); a lost connection leaves the row `pending`, which blocks a resend because the
+  mail may have left. Never log addresses or SMTP exception texts (they contain them). `MAIL_DRY_RUN` on the
+  test instance must stay: its database holds real contacts.
 - **Timekeeper mutations** accept `X-Idempotency-Key` and must return the stored response on replay;
   start-list writes carry `base_revision` and answer 409 on a stale revision. Never drop either.
 

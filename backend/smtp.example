@@ -1,7 +1,8 @@
 # Odesílání e-mailů z administrace (ADM-06). Zkopírujte do .env na serveru
 # a doplňte heslo. Do repozitáře nikdy skutečné heslo nepatří.
 # Na testu (preprodtest) tyto proměnné nenastavujte - jsou tam kopie ostrých
-# kontaktů a maily by odešly skutečným lidem.
+# kontaktů. Test má navíc v docker-compose.test.yml MAIL_DRY_RUN: e-maily se jen
+# zapíší do historie a nic neodejde.
 
 # Forpsi: SMTP s STARTTLS na portu 587. Port 465 (SSL) Hetzner odchozí blokuje.
 SMTP_HOST=smtp.forpsi.com

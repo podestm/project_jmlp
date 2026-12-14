@@ -115,6 +115,24 @@ CREATE TABLE `fuj_jmlp_files` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fuj_jmlp_mail` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `audience` varchar(16) NOT NULL,
+  `subject` varchar(160) NOT NULL,
+  `body` mediumtext NOT NULL,
+  `content_hash` char(64) NOT NULL,
+  `recipients` mediumtext NOT NULL,
+  `refused` mediumtext NOT NULL,
+  `status` varchar(16) NOT NULL,
+  `error` varchar(255) DEFAULT NULL,
+  `sent_by` bigint DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_mail_content` (`content_hash`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `fuj_jmlp_posts` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `title` varchar(255) NOT NULL,

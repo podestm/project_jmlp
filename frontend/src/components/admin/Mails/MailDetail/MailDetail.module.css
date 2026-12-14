@@ -1,0 +1,22 @@
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ms-space-4);
+}
+
+.body {
+  overflow-wrap: anywhere;
+  color: var(--ms-ink);
+}
+
+.recipients {
+  padding-block-start: var(--ms-space-4);
+  border-top: 1px solid var(--ms-line);
+  font-size: var(--ms-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  font-weight: 700;
+  color: var(--ms-ink);
+}

@@ -1416,6 +1416,32 @@ def _m_contacts(conn):
     logger.info("Migrace: fuj_jmlp_contact, kontaktů: %s", len(INITIAL_CONTACTS))
 
 
+def _m_mail(conn):
+    """Historie hromadných e-mailů (ADM-06): co, kdy, komu a jak odeslání dopadlo."""
+    if _table_exists(conn, "fuj_jmlp_mail"):
+        return
+    conn.execute(
+        text("""
+        CREATE TABLE fuj_jmlp_mail (
+          id           BIGINT       NOT NULL AUTO_INCREMENT,
+          audience     VARCHAR(16)  NOT NULL,
+          subject      VARCHAR(160) NOT NULL,
+          body         MEDIUMTEXT   NOT NULL,
+          content_hash CHAR(64)     NOT NULL,
+          recipients   MEDIUMTEXT   NOT NULL,
+          refused      MEDIUMTEXT   NOT NULL,
+          status       VARCHAR(16)  NOT NULL,
+          error        VARCHAR(255) NULL,
+          sent_by      BIGINT       NULL,
+          created_at   DATETIME     NOT NULL,
+          PRIMARY KEY (id),
+          KEY ix_mail_content (content_hash)
+        ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    )
+    logger.info("Migrace: fuj_jmlp_mail")
+
+
 MIGRATIONS = (
     _m_legacy_schema,
     _m_registration_club_request_note,
@@ -1438,6 +1464,7 @@ MIGRATIONS = (
     _m_drop_actual_numbers,
     _m_race_published,
     _m_contacts,
+    _m_mail,
 )
 
 

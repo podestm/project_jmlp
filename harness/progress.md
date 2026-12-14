@@ -17,6 +17,16 @@ Template:
 
 ---
 
+## 2026-12-14 — Bulk e-mail to contacts (ADM-06, step 3)
+- Done: /admin/mails: compose (all / clubs / committee), mandatory test send of the same text, confirm, history.
+  Table `fuj_jmlp_mail` (owner approved), services mailer.py + bulk_mail.py. The test instance only does dry runs.
+  Mailbox info@jmlp.cz (Forpsi) works; SPF, DKIM and DMARC pass for a mail sent from its webmail.
+- Verified: backend and frontend suites; screen checked in a browser with mocked data (desktop, 390 and 360 px).
+  code-reviewer findings fixed (overlapping groups, subject folding, uncertain results). The app has not sent
+  a real mail yet.
+- Next: pass SMTP_* and MAIL_FROM through docker-compose.server.yml, then a real test send from production.
+- Blocked / decisions needed: the production compose change needs the owner's consent.
+
 ## 2026-12-13 — Owner-approved hotfixes on production (harness rules)
 - Done: AGENTS.md "Hotfix on production": edits in the production checkout only with the owner's explicit
   consent in the conversation (no permission dialog, owner's choice); pause deploys, edit, copy + verify +

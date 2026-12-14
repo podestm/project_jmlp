@@ -9,6 +9,7 @@ from .contacts import router as contacts_router
 from .dashboard import router as dashboard_router
 from .documents import router as documents_router
 from .library import router as library_router
+from .mails import router as mails_router
 from .posts import router as posts_router
 from .racers import router as racers_router
 from .races import router as races_router
@@ -35,3 +36,4 @@ router.include_router(seasons_router, dependencies=admin_only)
 router.include_router(dashboard_router, dependencies=admin_only)
 router.include_router(clubs_router, dependencies=admin_only)
 router.include_router(contacts_router, dependencies=admin_only)
+router.include_router(mails_router, dependencies=admin_only)

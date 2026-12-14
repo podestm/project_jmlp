@@ -190,6 +190,69 @@ class AdminContact(BaseModel):
     sort_order: int
 
 
+# Předmět podle sloupce fuj_jmlp_mail; text jen proti omylem vloženému románu.
+_MAIL_SUBJECT_MAX = 160
+_MAIL_BODY_MAX = 20_000
+
+
+class MailContent(BaseModel):
+    subject: str
+    body: str
+
+    @field_validator("subject")
+    @classmethod
+    def subject_is_one_line(cls, value: str) -> str:
+        # Konec řádku v předmětu by hlavičku e-mailu rozdělil (a odeslání spadlo).
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise ValueError("Vyplňte předmět e-mailu.")
+        if len(cleaned) > _MAIL_SUBJECT_MAX:
+            raise ValueError(f"Předmět může mít nejvýš {_MAIL_SUBJECT_MAX} znaků.")
+        return cleaned
+
+    @field_validator("body")
+    @classmethod
+    def body_is_filled(cls, value: str) -> str:
+        cleaned = value.replace("\r\n", "\n").strip()
+        if not cleaned:
+            raise ValueError("Vyplňte text e-mailu.")
+        if len(cleaned) > _MAIL_BODY_MAX:
+            raise ValueError(f"Text může mít nejvýš {_MAIL_BODY_MAX} znaků.")
+        return cleaned
+
+
+class MailTest(MailContent):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def email_has_a_valid_shape(cls, value: str) -> str:
+        return _check_contact_email(value)
+
+
+class MailToContacts(MailContent):
+    audience: Literal["all", "clubs", "officials"]
+
+
+class AdminMail(BaseModel):
+    id: int
+    audience: str  # "all", "clubs", "officials", "test"
+    subject: str
+    body: str
+    recipients: list[str]
+    refused: list[str]
+    status: str  # "pending", "sent", "failed", "dry_run"
+    error: str | None
+    sent_by: str | None
+    created_at: datetime
+
+
+class MailOverview(BaseModel):
+    mode: Literal["live", "dry_run", "off"]
+    audience_counts: dict[str, int]
+    mails: list[AdminMail]
+
+
 class CategoryBase(BaseModel):
     name: str
     display_name: str | None = None  # zobrazovaný název ("Myšáci dívky")
