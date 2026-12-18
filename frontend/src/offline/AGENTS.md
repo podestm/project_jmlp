@@ -22,6 +22,7 @@ internet. A lost or duplicated time is a wrong result for a child's race. Change
 | `connectivity.js` | Online = the server is actually reachable, not `navigator.onLine`. |
 | `localEdits.js`, `entryTargets.js` | Start-list rows have revisions; writes send `base_revision`; a stale write gets 409 and is parked as a conflict. `entryTargets.js` is the single place that says which rows a mutation touches. |
 | `offlineEntries.js` | Late entries added offline get a temporary negative id (`client_temp_id`), remapped after sync. |
+| `entryRemoval.test.js` | Removing a racer offline: the row leaves the snapshot at once, the DELETE waits behind every earlier write of that racer (also behind a parked addition), and a 404 for a server id means it is already done. |
 | `racerRegistry.js` | Compact local copy of the racer registry for offline search. |
 | `racePreload.js` | Caches everything for the selected race right after selection, not on first screen visit. |
 | `timingDrafts.js` | Values typed but not yet blurred, per race. |

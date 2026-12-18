@@ -165,7 +165,7 @@ describe('startovní listina', () => {
       const dialog = await screen.findByRole('dialog');
       await userEvent.click(within(dialog).getByRole('button', { name: 'Odebrat' }));
 
-      expect(await screen.findByText('Malá Ema')).toBeInTheDocument();
+      expect(await screen.findByText(/Změna čeká na synchronizaci/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Uložit' })).toBeNull();
     });
 

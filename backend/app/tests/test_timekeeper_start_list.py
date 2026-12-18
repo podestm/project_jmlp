@@ -16,6 +16,7 @@ import json
 from datetime import date, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from app import auth, models
 from app.services.race_number_codes import race_number_code
@@ -1462,6 +1463,37 @@ def test_smazani_polozky_precisluje_zbytek(client, db, zavod, kategorie, timekee
         ("Holcicka", 1),
         ("Treti", 2),
     ]
+
+
+def test_removing_an_entry_keeps_revisions_of_renumbered_rows(
+    client, db, zavod, kategorie, timekeeper_headers
+):
+    """Časy naměřené offline před přehraním odebrání nesmí skončit konfliktem."""
+    prvni = _zavodnik(db, "Anna", "Holcicka", 2017, 2)
+    druhy = _zavodnik(db, "Bara", "Druha", 2017, 2)
+    category_id = kategorie["u10_zeny"].id
+    odebirana = _polozka(db, zavod, prvni, start_number=1, category_id=category_id)
+    zustava = _polozka(db, zavod, druhy, start_number=2, category_id=category_id)
+    db.execute(
+        text(
+            "UPDATE fuj_jmlp_race_start_list SET updated_at = '2026-01-01 10:00:00' WHERE id = :id"
+        ),
+        {"id": zustava.id},
+    )
+    db.commit()
+    revision = _startovka(client, zavod, timekeeper_headers)[1]["updated_at"]
+
+    client.delete(f"/api/timekeeper/start-list/{odebirana.id}", headers=timekeeper_headers)
+
+    [row] = _startovka(client, zavod, timekeeper_headers)
+    assert row["start_number"] == 1
+    assert row["updated_at"] == revision
+    response = client.put(
+        f"/api/timekeeper/start-list/{zustava.id}/time",
+        json={"time1": 31.5, "base_revision": revision},
+        headers=timekeeper_headers,
+    )
+    assert response.status_code == 200
 
 
 def test_smazani_polozky_precisluje_podle_poradi_kategorii(

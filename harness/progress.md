@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-18 — Offline removal of a racer (TK-03)
+- Done (sync protocol change approved by the owner): an offline removal hides the racer at once and
+  after a reload; the queued DELETE keeps order with the racer's addition, times and exclusion; nothing with a
+  temporary id is sent while its addition is in flight or parked; a 404 on DELETE counts as done; an addition the
+  server rejected is dropped together with its removal. Dropping an addition no longer drops other racers' times
+  from the same batch. A racer added again is never deleted by the removal of the first addition, even when its reply
+  was lost (`sent_at` on queue items, replayed replies). "Uložit vše" splits off offline racers. Backend: removing a
+  row no longer changes the revision of rows whose start number did not change.
+- Verified: failure-path tests (`offline/entryRemoval.test.js`), five offline audits, frontend suite, eslint, style
+  rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite in CI only. Not tried in a real browser with DevTools offline.
+- Next: owner tries it on the test instance. Still open: an offline row edit is missing from the local snapshot
+  after a reload; an open edit of an offline-added racer closes when its id is remapped; when an addition's reply
+  was lost and the racer is timed under both the server row and the temporary one, the older time wins.
+- Blocked / decisions needed: none.
+
 ## 2026-12-18 — Compact start list for laptops (TK-01)
 - Done: owner-approved design (variant A): title, search, category filter, menus Listina and Tisk on one line;
   28 px rows on laptops (`pointer: fine`, ≥ 1280 px), touch devices keep 44 px targets. Odebrat moved into the

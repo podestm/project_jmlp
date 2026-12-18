@@ -39,6 +39,9 @@ describe('synchronizace – fronta slovy', () => {
       }),
     ).toBe('Záznam #2: vyřazení ze startovky');
     expect(describeQueueItem({ method: 'DELETE', endpoint: '/x' })).toBe('DELETE /x');
+    expect(describeQueueItem({ method: 'DELETE', endpoint: '/api/timekeeper/start-list/5' })).toBe(
+      'Záznam #5: odebrání ze startovky',
+    );
   });
 
   it('stav slovy i pro neznámý stav', () => {

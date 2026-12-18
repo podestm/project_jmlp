@@ -1,5 +1,6 @@
 import { timekeeperDb } from './db.js';
-import { affectedEntryIds, excludedEntryId } from './entryTargets.js';
+import { affectedEntryIds, deletedEntryId, excludedEntryId } from './entryTargets.js';
+import { removeLocalEntry } from './offlineEntries.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -115,6 +116,12 @@ export const applyLocalMutation = async (
   payload = null,
   { syncedRemote = false, serverRevision = null, serverRevisions = null, serverEntry = null } = {},
 ) => {
+  const deletedId = deletedEntryId(method, endpoint);
+  if (deletedId != null) {
+    await removeLocalEntry(deletedId);
+    return;
+  }
+
   const localOnly = !syncedRemote;
 
   const revisionOf = (entry, entryId, { batch = false } = {}) => {

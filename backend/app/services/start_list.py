@@ -317,8 +317,16 @@ def _compact_start_numbers_for_race(race_id: int, db: Session) -> None:
         )
     )
 
+    # Přečíslování nemění časy, proto nesmí posunout revizi řádku (updated_at,
+    # viz base_revision v timing.py): zařízení, které mezitím offline měřilo
+    # ostatní závodníky, by na každém z nich dostalo falešný konflikt 409.
     for index, item in enumerate(entries, start=1):
-        item.start_number = index
+        if item.start_number == index:
+            continue
+        db.query(models.StartListEntry).filter(models.StartListEntry.id == item.id).update(
+            {"start_number": index, "updated_at": models.StartListEntry.updated_at},
+            synchronize_session=False,
+        )
 
 
 def _validate_race_number_assignment(

@@ -239,12 +239,16 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
       });
       if (!confirmed) return;
       try {
-        await TimekeeperAPI.delete(`/api/timekeeper/start-list/${entryId}`);
-        // Bez signálu řádek v listině zůstane, dokud se smazání neodešle. Otevřená
-        // oprava by šla uložit a za smazáním by ve frontě čekal zápis do ničeho.
+        const result = await TimekeeperAPI.delete(`/api/timekeeper/start-list/${entryId}`);
+        // Odebírá se z otevřené opravy: uložit ji potom by poslalo zápis do ničeho.
         setEditingId((current) => (current === entryId ? null : current));
         await loadStartListRef.current();
-        setMessage({ type: 'info', text: `${name} odebrán/a ze startovní listiny` });
+        setMessage({
+          type: 'info',
+          text: result?.queued
+            ? `${name} odebrán/a ze startovní listiny. Změna čeká na synchronizaci.`
+            : `${name} odebrán/a ze startovní listiny`,
+        });
       } catch {
         setMessage({ type: 'danger', text: 'Nepodařilo se odebrat závodníka' });
       }

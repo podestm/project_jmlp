@@ -24,7 +24,12 @@ const DRAFT_KEY_PREFIX = 'timing_drafts_';
 // Zápisy, které už na server nepůjdou - ty se nepřepisují.
 const FINISHED_STATUSES = new Set(['done', 'dropped', 'superseded']);
 
+const TIME_FIELDS = ['time1', 'time2', 'dnf', 'dns', 'dsq'];
+
 const nowIso = () => new Date().toISOString();
+
+const hasTimes = (row) =>
+  Boolean(row) && TIME_FIELDS.some((field) => row[field] != null && row[field] !== false);
 
 export const isTempEntryId = (id) => {
   const value = Number(id);
@@ -48,10 +53,27 @@ export const getTempEntryMap = async () => {
   return row?.value && typeof row.value === 'object' ? row.value : {};
 };
 
-const rememberMapping = async (tempId, serverId) => {
+export const rememberMapping = async (tempId, serverId) => {
+  // V transakci: přímé přidání a průchod frontou si mapu nesmí přepsat.
+  await timekeeperDb.transaction('rw', timekeeperDb.settings, async () => {
+    const map = await getTempEntryMap();
+    map[String(tempId)] = serverId;
+    await timekeeperDb.settings.put({ key: TEMP_ENTRY_MAP_KEY, value: map, updated_at: nowIso() });
+  });
+};
+
+/**
+ * Drží zařízení řádek serveru i z jiného důvodu než kvůli přidání `tempId`?
+ * Buď na něj vede jiné přidání (závodník přidaný znovu), nebo už má čas či
+ * příznak, který mu obsluha zapsala, když ho server mezitím vrátil ve startovce.
+ */
+export const isServerRowInUse = async (tempId, serverId) => {
   const map = await getTempEntryMap();
-  map[String(tempId)] = serverId;
-  await timekeeperDb.settings.put({ key: TEMP_ENTRY_MAP_KEY, value: map, updated_at: nowIso() });
+  const isAddedAgain = Object.entries(map).some(
+    ([key, id]) => id === serverId && Number(key) !== Number(tempId),
+  );
+  if (isAddedAgain) return true;
+  return hasTimes(await timekeeperDb.startList.get(serverId));
 };
 
 /**
@@ -139,8 +161,6 @@ export const getLocalTempEntries = async (raceId) =>
     .filter((row) => isTempEntryId(row.id))
     .toArray();
 
-const TIME_FIELDS = ['time1', 'time2', 'dnf', 'dns', 'dsq'];
-
 const remapDrafts = async (raceId, tempId, serverId) => {
   const key = `${DRAFT_KEY_PREFIX}${Number(raceId) || 0}`;
   const row = await timekeeperDb.settings.get(key);
@@ -158,8 +178,10 @@ const remapDrafts = async (raceId, tempId, serverId) => {
  *
  * @param {number} tempId
  * @param {object} serverEntry řádek startovky ze serveru (`entry` z odpovědi)
+ * @param {boolean} [options.isReplay] server zopakoval starou odpověď, řádek
+ *   v ní může být starší než ten, který už zařízení zná
  */
-export const remapTempEntry = async (tempId, serverEntry) => {
+export const remapTempEntry = async (tempId, serverEntry, { isReplay = false } = {}) => {
   const serverId = Number(serverEntry?.id);
   if (!isTempEntryId(tempId) || !Number.isFinite(serverId) || serverId <= 0) return null;
   const map = { [String(tempId)]: serverId };
@@ -180,12 +202,16 @@ export const remapTempEntry = async (tempId, serverEntry) => {
   }
 
   // Snímek startovky: serverový řádek, přes něj lokálně zapsané časy a vyřazení.
+  // Po pádu karty se přidání posílá znovu a dočasný řádek už tu není. Řádek se
+  // serverovým id je pak novější než zopakovaná odpověď, ta by smazala časy.
   const temp = await timekeeperDb.startList.get(Number(tempId));
+  const local = await timekeeperDb.startList.get(serverId);
+  const known = !temp || (isReplay && hasTimes(local)) ? local : undefined;
   const raceId = Number(serverEntry.race_id ?? temp?.race_id);
-  const merged = { ...serverEntry, race_id: raceId };
+  const merged = { ...(known ?? serverEntry), race_id: raceId };
   if (temp) {
-    const hasLocalTimes = TIME_FIELDS.some((field) => temp[field] != null && temp[field] !== false);
-    if (hasLocalTimes) {
+    // I přes novější čas na řádku serveru: tyhle časy fronta teprve pošle.
+    if (hasTimes(temp)) {
       TIME_FIELDS.forEach((field) => {
         merged[field] = temp[field] ?? null;
       });
@@ -217,26 +243,32 @@ export const remapTempEntry = async (tempId, serverEntry) => {
 };
 
 /**
- * Přidání offline závodníka bylo zahozeno (Drop v Sync centru) - dočasný
- * řádek zmizí ze startovky. Navazující zápisy (časy, vyřazení) bez něj
- * nemají kam dorazit; vrací se, ať je volající zahodí taky.
+ * Závodník ze startovky zmizel: obsluha ho odebrala, nebo v Sync centru
+ * zahodila jeho offline přidání. Řádek zmizí ze snímku, z nakešované
+ * startovky i z otevřených obrazovek (událost s `serverId: null`).
+ *
+ * Událost odejde i bez řádku ve snímku - obrazovka ho mohla načíst dřív.
+ *
+ * @param {number} entryId serverové i dočasné id
  */
-export const removeLocalEntry = async (tempId) => {
-  const temp = await timekeeperDb.startList.get(Number(tempId));
-  if (!temp) return null;
-  await timekeeperDb.startList.delete(Number(tempId));
-  await updateStartListCache(temp.race_id, (data) => {
-    const next = data.filter((item) => Number(item?.id) !== Number(tempId));
-    return next.length === data.length ? data : next;
-  });
+export const removeLocalEntry = async (entryId) => {
+  const id = Number(entryId);
+  const row = await timekeeperDb.startList.get(id);
+  if (row) {
+    await timekeeperDb.startList.delete(id);
+    await updateStartListCache(row.race_id, (data) => {
+      const next = data.filter((item) => Number(item?.id) !== id);
+      return next.length === data.length ? data : next;
+    });
+  }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent(ENTRY_REMAPPED_EVENT, {
-        detail: { tempId: Number(tempId), serverId: null, entry: null },
+        detail: { tempId: id, serverId: null, entry: null },
       }),
     );
   }
-  return temp;
+  return row ?? null;
 };
 
 /**
