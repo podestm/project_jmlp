@@ -1,4 +1,5 @@
 import { Field, Input } from '../../ms/index.js';
+import BibNumber from '../BibNumber/BibNumber.jsx';
 import InlineEditRow from '../InlineEditRow/InlineEditRow.jsx';
 
 const COLUMNS = '80px 120px repeat(2, minmax(0, 1fr)) 90px minmax(0, 1.4fr) auto';
@@ -13,10 +14,11 @@ export default function StartListEditRow({
   editForm,
   updateEditField,
   error,
-  bibNumber,
+  bib,
   categoryPreview,
   onSave,
   onCancel,
+  onRemove,
   colSpan,
 }) {
   const id = (field) => `tk-sl-${entry.id}-${field}`;
@@ -38,13 +40,18 @@ export default function StartListEditRow({
       categoryPreview={categoryPreview(editForm.racer_year, editForm.racer_sex)}
       onSave={onSave}
       onCancel={onCancel}
+      onRemove={onRemove}
     >
       {text('start_number', 'Pořadí', { type: 'number', mono: true })}
       <Field
         label="Systém"
         id={id('race_number_display')}
         error={error || undefined}
-        hint={`Číslo dresu: ${bibNumber ?? '—'}`}
+        hint={
+          <>
+            Dres <BibNumber size="sm" number={bib.number} setColor={bib.setColor} />
+          </>
+        }
       >
         <Input
           size="sm"

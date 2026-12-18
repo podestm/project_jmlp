@@ -1,5 +1,5 @@
 .table {
-  min-inline-size: 980px;
+  min-inline-size: 940px;
 }
 
 /* Záhlaví kategorie: navy-deep pruh přes celou šířku. */
@@ -41,4 +41,21 @@
   font-family: var(--ms-font-mono);
   font-weight: 600;
   color: var(--ms-on-dark);
+}
+
+/* Notebook s myší: hustota schválená pro 16–20 řádků na 14" displeji. */
+@media (min-width: 1280px) and (pointer: fine) {
+  .table tbody td {
+    block-size: 28px;
+    padding-block: 0;
+    line-height: 1.2;
+  }
+
+  .table thead th {
+    padding-block: 5px;
+  }
+
+  .table .group th {
+    padding-block: 3px;
+  }
 }

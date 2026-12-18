@@ -36,9 +36,8 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
   const [editForm, setEditForm] = useState({});
   const [editValidationError, setEditValidationError] = useState('');
 
-  // Drží aktuální loadStartList, aby mazání závodníka nemuselo být závislé
-  // na startList - jinak by se při každém úhozu měnila identita callbacku
-  // a memoizované řádky by se překreslovaly všechny.
+  // Drží aktuální loadStartList: odebrání závodníka čeká na potvrzení a listinu
+  // načítá až po něm, kdy už může být funkce z původního vykreslení zastaralá.
   const loadStartListRef = useRef(null);
 
   const loadStartList = async () => {
@@ -241,6 +240,9 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
       if (!confirmed) return;
       try {
         await TimekeeperAPI.delete(`/api/timekeeper/start-list/${entryId}`);
+        // Bez signálu řádek v listině zůstane, dokud se smazání neodešle. Otevřená
+        // oprava by šla uložit a za smazáním by ve frontě čekal zápis do ničeho.
+        setEditingId((current) => (current === entryId ? null : current));
         await loadStartListRef.current();
         setMessage({ type: 'info', text: `${name} odebrán/a ze startovní listiny` });
       } catch {
@@ -313,10 +315,13 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
   );
   const activeCount = useMemo(() => activeEntries(startList).length, [startList]);
 
-  /** Číslo dresu, které by řádek po uložení systémového čísla dostal. */
-  const editBibNumber = (entry) =>
-    findRaceNumberOption(raceNumberOptions, editForm.race_number_display)?.actual_number ??
-    entry.race_number_actual;
+  /** Dres (číslo a barva sady), který by řádek po uložení systémového čísla dostal. */
+  const editBib = (entry) => {
+    const option = findRaceNumberOption(raceNumberOptions, editForm.race_number_display);
+    return option
+      ? { number: option.actual_number, setColor: option.set_color }
+      : { number: entry.race_number_actual, setColor: entry.set_color };
+  };
 
   return {
     startList,
@@ -336,6 +341,6 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
     cancelEditing,
     saveEditing,
     editError: liveEditRaceNumberError || editValidationError,
-    editBibNumber,
+    editBib,
   };
 };

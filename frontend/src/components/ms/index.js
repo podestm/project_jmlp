@@ -22,6 +22,7 @@ export { default as Input } from './Input/Input.jsx';
 export { default as LiveBand } from './LiveBand/LiveBand.jsx';
 export { default as LivePill } from './LivePill/LivePill.jsx';
 export { default as LoadingState } from './LoadingState/LoadingState.jsx';
+export { Menu } from './Menu/Menu.jsx';
 export { default as Modal } from './Modal/Modal.jsx';
 export { useDialog } from './Modal/useDialog.js';
 export { default as PageHeader } from './PageHeader/PageHeader.jsx';

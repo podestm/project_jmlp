@@ -46,3 +46,9 @@
 .top {
   inset-block-end: calc(100% + var(--ms-space-1));
 }
+
+.start {
+  inset-block-start: 50%;
+  inset-inline: auto calc(100% + var(--ms-space-3));
+  transform: translate(var(--ms-tooltip-shift, 0px), -50%);
+}

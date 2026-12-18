@@ -17,6 +17,22 @@ Template:
 
 ---
 
+## 2026-12-18 — Compact start list for laptops (TK-01)
+- Done: owner-approved design (variant A): title, search, category filter, menus Listina and Tisk on one line;
+  28 px rows on laptops (`pointer: fine`, ≥ 1280 px), touch devices keep 44 px targets. Odebrat moved into the
+  inline edit row, the flag legend became tooltips. New kit component `Menu`. Saving and offline code unchanged.
+  Added the missing `verified` record of ADM-06; without it the harness CI job failed and blocked the test deploy.
+- Verified: frontend suite, eslint, prettier, style rules and build on a Mac without Docker; the backend suite
+  ran only in CI. Screen checked in a browser with invented data at 1512×858 (18 racers visible), 1280, 1024, 744 and 600 px.
+  code-reviewer, offline-auditor and design-reviewer findings fixed.
+- Found by the offline audit, older than this change, not fixed: an offline single-row delete stays on screen
+  (`localEdits.js` has no DELETE branch), a queued DELETE is neither ordered after the create of the same temp id nor
+  idempotent (`entryTargets.js`), an offline row edit is missing from the local snapshot after a reload, and an edit of
+  an offline-added racer closes when its id is remapped. The first two touch the sync protocol: ask the owner.
+- `harness/verify.sh` does not run on macOS (bash 3.2 has no `mapfile`); its frontend steps were run by hand.
+- Next: owner tries it on the test instance, then PR dev → main.
+- Blocked / decisions needed: none.
+
 ## 2026-12-14 — Bulk e-mail to contacts (ADM-06, step 3)
 - Done: /admin/mails: compose, mandatory test send of the same text, confirm, history.
   Recipients: single contacts, built-in and custom groups (`fuj_jmlp_contact_group`), mail-only contacts (kind

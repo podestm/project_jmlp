@@ -7,12 +7,6 @@
   color: var(--ms-ink-body);
 }
 
-.racer {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .nameRow {
   display: flex;
   align-items: center;
@@ -33,16 +27,37 @@
 }
 
 .club {
-  font-size: var(--ms-fs-sm);
   color: var(--ms-ink-body);
-}
-
-.sum {
-  font-size: var(--ms-fs-xl);
 }
 
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+}
+
+.actions .action {
+  color: var(--ms-navy);
+}
+
+.actions .restore {
+  color: var(--ms-open);
+}
+
+/* Notebook s myší: řádek 28 px, ať je na 14" displeji vidět 16–20 závodníků.
+   Dotyk (pointer: coarse) má i na široké obrazovce cíle 44 px. */
+@media (min-width: 1280px) and (pointer: fine) {
+  .nameRow {
+    flex-wrap: nowrap;
+  }
+
+  td > .bib {
+    min-inline-size: 44px;
+    block-size: 22px;
+    font-size: var(--ms-fs-base);
+  }
+
+  .actions .action,
+  .actions .restore {
+    block-size: 27px;
+  }
 }

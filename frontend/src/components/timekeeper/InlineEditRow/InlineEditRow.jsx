@@ -5,7 +5,8 @@ import styles from './InlineEditRow.module.css';
  * Rozbalený řádek opravy v tabulce časomíry (TkZavodnici, TkStartovniListina):
  * pole v řadě, Uložit / Zrušit a pod tím kategorie, kterou server dopočítá
  * po uložení. Pole dodá obrazovka (`children`), `columns` je jejich
- * grid-template-columns na desktopu.
+ * grid-template-columns na desktopu. `onRemove` (nepovinné) přidá Odebrat
+ * stranou od Uložit.
  */
 export default function InlineEditRow({
   colSpan,
@@ -13,6 +14,7 @@ export default function InlineEditRow({
   categoryPreview,
   onSave,
   onCancel,
+  onRemove,
   children,
 }) {
   return (
@@ -29,10 +31,17 @@ export default function InlineEditRow({
             </Button>
           </div>
         </div>
-        <p className={styles.category}>
-          <span className={styles.caps}>Kategorie po uložení</span>
-          <strong>{categoryPreview}</strong>
-        </p>
+        <div className={styles.footer}>
+          <p className={styles.category}>
+            <span className={styles.caps}>Kategorie po uložení</span>
+            <strong>{categoryPreview}</strong>
+          </p>
+          {onRemove && (
+            <Button size="sm" variant="danger" icon="trash" onClick={onRemove}>
+              Odebrat závodníka
+            </Button>
+          )}
+        </div>
       </td>
     </tr>
   );

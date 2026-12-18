@@ -18,6 +18,7 @@ import {
   Input,
   LiveBand,
   LoadingState,
+  Menu,
   Modal,
   PageHeader,
   Pagination,
@@ -151,6 +152,21 @@ function ActionsSection() {
         <Tooltip text="Tiskne i časy ve frontě" placement="top">
           <IconButton icon="printer" label="Tisk" />
         </Tooltip>
+        <Menu
+          label="Nabídka akcí"
+          icon="list"
+          items={[
+            { id: 'generate', label: 'Generovat z přihlášek', icon: 'list-plus', onSelect() {} },
+            {
+              id: 'delete',
+              label: 'Smazat listinu',
+              icon: 'trash',
+              danger: true,
+              separated: true,
+              onSelect() {},
+            },
+          ]}
+        />
       </Cluster>
     </Stack>
   );
