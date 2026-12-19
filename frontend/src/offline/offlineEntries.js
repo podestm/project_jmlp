@@ -13,6 +13,7 @@
 // serverové id zůstává uložená, aby i zápis, který obrazovka pošle se starým
 // id o chvilku později, šel na správný řádek (resolveTempIds).
 import { timekeeperDb } from './db.js';
+import { withQueuedRowEdits } from './rowEdits.js';
 
 export const TEMP_ENTRY_MAP_KEY = 'temp_entry_map';
 export const ENTRY_REMAPPED_EVENT = 'timekeeper-entry-remapped';
@@ -23,12 +24,15 @@ const ENTRY_IN_ENDPOINT = /\/start-list\/(-\d+)(?=\/|$)/;
 const DRAFT_KEY_PREFIX = 'timing_drafts_';
 // Zápisy, které už na server nepůjdou - ty se nepřepisují.
 const FINISHED_STATUSES = new Set(['done', 'dropped', 'superseded']);
+// Zápisy, které fronta ještě odešle sama.
+const UNSENT_STATUSES = new Set(['pending', 'failed', 'processing']);
+const isUnsent = (row) => UNSENT_STATUSES.has(row.status);
 
 const TIME_FIELDS = ['time1', 'time2', 'dnf', 'dns', 'dsq'];
 
 const nowIso = () => new Date().toISOString();
 
-const hasTimes = (row) =>
+export const hasTimes = (row) =>
   Boolean(row) && TIME_FIELDS.some((field) => row[field] != null && row[field] !== false);
 
 export const isTempEntryId = (id) => {
@@ -161,14 +165,98 @@ export const getLocalTempEntries = async (raceId) =>
     .filter((row) => isTempEntryId(row.id))
     .toArray();
 
-const remapDrafts = async (raceId, tempId, serverId) => {
+const remapDrafts = async ({ raceId, tempId, serverId, parkedOver }) => {
   const key = `${DRAFT_KEY_PREFIX}${Number(raceId) || 0}`;
   const row = await timekeeperDb.settings.get(key);
   const drafts = row?.value;
   if (!drafts || typeof drafts !== 'object' || !(String(tempId) in drafts)) return;
-  const next = { ...drafts, [String(serverId)]: drafts[String(tempId)] };
+  // Rozepsaný čas se po načtení vrací, jen když sedí jeho základ. Uložený čas
+  // dočasného řádku zůstal stát jako konflikt, platí tedy ten ze serveru.
+  const draft = { ...drafts[String(tempId)] };
+  if (parkedOver) draft.base = Object.fromEntries(TIME_FIELDS.map((f) => [f, parkedOver[f]]));
+  const next = { ...drafts, [String(serverId)]: draft };
   delete next[String(tempId)];
   await timekeeperDb.settings.put({ ...row, value: next, updated_at: nowIso() });
+};
+
+const TIME_ENDPOINT = /^\/api\/timekeeper\/start-list\/(-?\d+)\/time$/;
+// Revize, kterou žádný řádek nemá: server zápis s jinou hodnotou odmítne (409).
+const NEVER_MATCHING_REVISION = '1970-01-01T00:00:00Z';
+
+const carriesTimeOf = (row, entryId) =>
+  Number((row.endpoint || '').match(TIME_ENDPOINT)?.[1]) === entryId ||
+  (row.payload?.entries ?? []).some((entry) => Number(entry?.entry_id) === entryId);
+
+/**
+ * Časy, které obsluha vynutila z konfliktu dvou časů a server je právě přijal.
+ * Zařízení do té chvíle ukazovalo čas ze serveru. Řádky, na které čeká ještě
+ * novější čas, vynechá.
+ * @param {object} item odeslaná položka fronty
+ * @returns {Promise<Map<number, object>>} id řádku -> časy a příznaky
+ */
+export const getForcedTimes = async (item) => {
+  const timesById = new Map();
+  if (!isCompetingTime(item)) return timesById;
+  const singleId = Number((item.endpoint || '').match(TIME_ENDPOINT)?.[1]);
+  const entries = item.payload.entries ?? [{ ...item.payload, entry_id: singleId }];
+  const waiting = (await timekeeperDb.syncQueue.where('id').above(item.id).toArray()).filter(
+    isUnsent,
+  );
+  for (const entry of entries) {
+    const entryId = Number(entry.entry_id);
+    if (waiting.some((row) => carriesTimeOf(row, entryId))) continue;
+    const sentFields = TIME_FIELDS.filter((field) => field in entry);
+    timesById.set(entryId, Object.fromEntries(sentFields.map((field) => [field, entry[field]])));
+  }
+  return timesById;
+};
+
+/** Čas, o kterém má rozhodnout obsluha (viz parkCompetingTimes). */
+export const isCompetingTime = (row) =>
+  [row.payload, ...(row.payload?.entries ?? [])].some(
+    (item) => item?.base_revision === NEVER_MATCHING_REVISION,
+  );
+
+const withRevision = (payload, entryId, revision) =>
+  Array.isArray(payload.entries)
+    ? {
+        ...payload,
+        entries: payload.entries.map((entry) =>
+          Number(entry?.entry_id) === entryId ? { ...entry, base_revision: revision } : entry,
+        ),
+      }
+    : { ...payload, base_revision: revision };
+
+/**
+ * Závodník byl ve startovce dvakrát (řádek serveru i dočasný) a čas má u obou.
+ * Který platí, ví jen obsluha - můžou to být i různá kola. Čekající časy
+ * dočasného řádku proto server odmítne jako konflikt a rozhodne se v Sync
+ * centru, místo aby ten na serveru tiše přepsaly.
+ *
+ * Když na řádek serveru čeká ještě novější zápis, pořadí fronty se nemění:
+ * konflikt pak vznikne u něj, protože nese revizi, která mezitím přestala platit.
+ *
+ * Volá se před přepsáním dočasného id ve frontě.
+ * @returns {Promise<boolean>} má na řádku zůstat čas ze serveru?
+ */
+const parkCompetingTimes = async (tempId, serverId, rowTimes) => {
+  if (!rowTimes.some(hasTimes)) return false;
+  const queued = (await timekeeperDb.syncQueue.orderBy('id').toArray()).filter(
+    (row) => !FINISHED_STATUSES.has(row.status),
+  );
+  const tempWrites = queued.filter((row) => carriesTimeOf(row, tempId));
+  const lastTempWriteId = tempWrites.at(-1)?.id;
+  if (lastTempWriteId == null) return false;
+  const isNewerWaiting = queued.some(
+    (row) => row.id > lastTempWriteId && isUnsent(row) && carriesTimeOf(row, serverId),
+  );
+  if (isNewerWaiting) return false;
+  for (const row of tempWrites) {
+    await timekeeperDb.syncQueue.update(row.id, {
+      payload: withRevision(row.payload, tempId, NEVER_MATCHING_REVISION),
+    });
+  }
+  return true;
 };
 
 /**
@@ -186,6 +274,12 @@ export const remapTempEntry = async (tempId, serverEntry, { isReplay = false } =
   if (!isTempEntryId(tempId) || !Number.isFinite(serverId) || serverId <= 0) return null;
   const map = { [String(tempId)]: serverId };
   await rememberMapping(tempId, serverId);
+  const temp = await timekeeperDb.startList.get(Number(tempId));
+  const local = await timekeeperDb.startList.get(serverId);
+  const hasQueuedRowTime = (await timekeeperDb.syncQueue.toArray()).some(
+    (row) => isUnsent(row) && carriesTimeOf(row, serverId),
+  );
+  const areTimesParked = await parkCompetingTimes(Number(tempId), serverId, [serverEntry, local]);
 
   // Fronta a zaparkované konflikty.
   const queueRows = await timekeeperDb.syncQueue.toArray();
@@ -204,20 +298,26 @@ export const remapTempEntry = async (tempId, serverEntry, { isReplay = false } =
   // Snímek startovky: serverový řádek, přes něj lokálně zapsané časy a vyřazení.
   // Po pádu karty se přidání posílá znovu a dočasný řádek už tu není. Řádek se
   // serverovým id je pak novější než zopakovaná odpověď, ta by smazala časy.
-  const temp = await timekeeperDb.startList.get(Number(tempId));
-  const local = await timekeeperDb.startList.get(serverId);
-  const known = !temp || (isReplay && hasTimes(local)) ? local : undefined;
+  const isReplyOlder = isReplay && hasTimes(local) && !hasTimes(serverEntry);
+  const known = !temp || isReplyOlder ? local : undefined;
   const raceId = Number(serverEntry.race_id ?? temp?.race_id);
-  const merged = { ...(known ?? serverEntry), race_id: raceId };
+  const [edited] = await withQueuedRowEdits([known ?? serverEntry]);
+  const merged = { ...edited, race_id: raceId };
+  const copyTimes = (source) => {
+    TIME_FIELDS.forEach((field) => {
+      merged[field] = source[field] ?? null;
+    });
+    merged.updated_local_only = true;
+    merged.updated_local_at = source.updated_local_at ?? nowIso();
+  };
+  // Čas zapsaný na řádek serveru ještě čeká: odpověď o něm neví a prázdné pole
+  // by ho při dalším uložení na serveru smazalo.
+  const isRowTimeLast = areTimesParked || hasTimes(local) || !hasTimes(temp);
+  const keepsRowTime = hasQueuedRowTime && local && isRowTimeLast;
+  if (keepsRowTime) copyTimes(local);
   if (temp) {
-    // I přes novější čas na řádku serveru: tyhle časy fronta teprve pošle.
-    if (hasTimes(temp)) {
-      TIME_FIELDS.forEach((field) => {
-        merged[field] = temp[field] ?? null;
-      });
-      merged.updated_local_only = true;
-      merged.updated_local_at = temp.updated_local_at ?? nowIso();
-    }
+    // Fronta je teprve pošle; zaparkované ne, dokud obsluha nerozhodne.
+    if (hasTimes(temp) && !areTimesParked && !keepsRowTime) copyTimes(temp);
     if (temp.excluded) merged.excluded = true;
     await timekeeperDb.startList.delete(Number(tempId));
   }
@@ -230,7 +330,7 @@ export const remapTempEntry = async (tempId, serverEntry, { isReplay = false } =
       .filter((item) => Number(item?.id) !== serverId)
       .map((item) => (Number(item?.id) === Number(tempId) ? merged : item));
   });
-  await remapDrafts(raceId, tempId, serverId);
+  await remapDrafts({ raceId, tempId, serverId, parkedOver: areTimesParked ? merged : null });
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(

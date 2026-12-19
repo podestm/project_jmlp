@@ -9,7 +9,7 @@ import {
   hasUnsyncedMutationFor,
   supersedeParkedOpsFor,
 } from '../offline/syncQueue.js';
-import { processSyncQueue, startSyncLoop } from '../offline/sync.js';
+import { ENTRY_NOT_FOUND, processSyncQueue, startSyncLoop } from '../offline/sync.js';
 import {
   createTempIdOf,
   isTempEntryId,
@@ -165,7 +165,7 @@ const queueMutationWithLocalApply = async (
   // Odebrání napřed do fronty: kdyby karta spadla mezi tím, závodník by
   // z obrazovky zmizel, ale na serveru by zůstal.
   const isRemoval = method === 'DELETE';
-  if (!isRemoval) await applyLocalMutation(method, endpoint, data);
+  const localEntry = isRemoval ? undefined : await applyLocalMutation(method, endpoint, data);
   const item = await enqueueMutation(method, endpoint, data, opId, { wasSent });
   if (isRemoval) await applyLocalMutation(method, endpoint, data);
   // op_id / queue_id are returned so a caller can follow this exact mutation to
@@ -176,8 +176,31 @@ const queueMutationWithLocalApply = async (
     offline: true,
     op_id: item.op_id,
     queue_id: item.id,
+    // Řádek po úpravě, jak ho zařízení zná (dres a barva se dopočítají).
+    ...(localEntry ? { localEntry } : {}),
     message: 'Změna byla uložena lokálně a čeká na synchronizaci.',
   };
+};
+
+/**
+ * Zopakovaná odpověď na přidání nese řádek, jaký byl při založení. Čas, který
+ * na něj mezitím zapsalo jiné zařízení, by čas z dočasného řádku tiše přepsal,
+ * proto se před přemapováním načte, jak vypadá teď.
+ */
+const withCurrentEntry = async (response) => {
+  try {
+    const entry = await TimekeeperAPIOnline.get(
+      `/api/timekeeper/start-list/${response.entry.id}`,
+      {},
+      { background: true },
+    );
+    return { ...response, entry };
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    if (error.detail === ENTRY_NOT_FOUND) return response;
+    // 404 od proxy při nasazení není odmítnuté přidání: zkusí se znovu.
+    throw new Error('Aktuální podobu řádku se nepodařilo načíst');
+  }
 };
 
 /**
@@ -200,7 +223,11 @@ const syncExecutor = async (item) => {
   // frontu přepisuje, tohle je pojistka pro zápis, který vznikl mezitím.
   const { endpoint, payload } = await resolveTempIdsStored(item.endpoint, item.payload);
 
-  if (method === 'POST') return TimekeeperAPIOnline.post(endpoint, payload || {}, meta);
+  if (method === 'POST') {
+    const response = await TimekeeperAPIOnline.post(endpoint, payload || {}, meta);
+    const isCreate = createTempIdOf(method, endpoint, payload) != null;
+    return isCreate && response?.idempotency_replayed ? withCurrentEntry(response) : response;
+  }
   if (method === 'PUT') return TimekeeperAPIOnline.put(endpoint, payload || {}, meta);
   if (method === 'DELETE') return TimekeeperAPIOnline.delete(endpoint, meta);
   return null;

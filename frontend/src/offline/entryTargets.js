@@ -1,5 +1,6 @@
 import { timekeeperDb } from './db.js';
 import { createTempIdOf } from './offlineEntries.js';
+import { editedRowId } from './rowEdits.js';
 
 /**
  * Které řádky startovky daná mutace mění.
@@ -207,6 +208,14 @@ export const getQueuedExcludedEntryIds = async () => {
   }
   return ids;
 };
+
+/** Řádky s nevyřízeným zápisem ČASU; jen u nich platí časy ze zařízení. */
+export const getQueuedTimeEntryIds = async () =>
+  new Set(
+    (await getUnsyncedRows())
+      .filter((row) => editedRowId(row.method, row.endpoint) == null)
+      .flatMap((row) => affectedEntryIds(row.method, row.endpoint, row.payload).ids),
+  );
 
 /**
  * Řádky, které mají ve frontě nevyřízený zápis.

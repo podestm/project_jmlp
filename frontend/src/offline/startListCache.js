@@ -1,11 +1,12 @@
 import { timekeeperDb } from './db.js';
 import {
   getQueuedDeletedEntryIds,
-  getQueuedEntryIds,
   getQueuedExcludedEntryIds,
+  getQueuedTimeEntryIds,
 } from './entryTargets.js';
 import { computeTimeSum } from './localEdits.js';
 import { getLocalTempEntries } from './offlineEntries.js';
+import { withQueuedRowEdits } from './rowEdits.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -84,8 +85,9 @@ const persistStartListSnapshot = async (raceId, data) => {
  * opravdu čeká: čekající čas nevrací lokální vyřazení a naopak, jinak by
  * starý lokální stav přepsal čerstvou změnu z jiného zařízení.
  */
-const overlayUnsyncedEdits = async (rows) => {
-  const queuedIds = await getQueuedEntryIds();
+const overlayUnsyncedEdits = async (serverRows) => {
+  const rows = await withQueuedRowEdits(serverRows);
+  const queuedIds = await getQueuedTimeEntryIds();
   const queuedExcludedIds = await getQueuedExcludedEntryIds();
   if (!queuedIds.size && !queuedExcludedIds.size) return rows;
 

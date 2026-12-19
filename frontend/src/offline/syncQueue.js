@@ -1,6 +1,11 @@
 import { isNetworkErrorMessage } from './connectivity.js';
 import { timekeeperDb } from './db.js';
-import { createTempIdOf, removeLocalEntry, resolveTempIdsStored } from './offlineEntries.js';
+import {
+  createTempIdOf,
+  isCompetingTime,
+  removeLocalEntry,
+  resolveTempIdsStored,
+} from './offlineEntries.js';
 import {
   deletedEntryId,
   excludedEntryId,
@@ -144,6 +149,9 @@ export const supersedeParkedOpsFor = async (method, endpoint, payload, createdBe
   const superseded = parked.filter((row) => {
     const rowKeys = mutationKeys(row.method, row.endpoint, row.payload);
     const isTarget = (key) => targetKeys.has(key);
+    // Dva časy téhož závodníka: zmizet smí až rozhodnutím obsluhy, tedy když
+    // vynutí novější z nich - starší by ho pak jinak přepsal zpátky.
+    if (!isRemoval && isCompetingTime(row) && !isCompetingTime({ payload })) return false;
     if (!rowKeys.some(isTarget) || (isRemoval && !rowKeys.every(isTarget))) return false;
     if (!Number.isFinite(cutoff)) return true;
     const createdAt = Date.parse(row.created_at || '');

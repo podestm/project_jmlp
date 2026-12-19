@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENTRY_REMAPPED_EVENT } from '../../../offline/offlineEntries.js';
 
 const api = { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), deleteOnline: vi.fn() };
 vi.mock('../../../config/timekeeperApi.js', () => ({ TimekeeperAPI: api }));
@@ -167,6 +168,40 @@ describe('startovní listina', () => {
 
       expect(await screen.findByText(/Změna čeká na synchronizaci/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Uložit' })).toBeNull();
+    });
+
+    it('keeps an open edit when an offline addition gets its server id', async () => {
+      rows = [racer({ id: -5, start_number: 1, racer_surname: 'Malá' })];
+      api.put.mockResolvedValue({ queued: true, localEntry: { race_number_actual: 14 } });
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Upravit Malá Ema' }));
+      const surname = screen.getByLabelText('Příjmení');
+      await userEvent.clear(surname);
+      await userEvent.type(surname, 'Velká');
+
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent(ENTRY_REMAPPED_EVENT, {
+            detail: {
+              tempId: -5,
+              serverId: 77,
+              entry: { ...rows[0], id: 77, start_number: 42, race_number_display: 'A42' },
+            },
+          }),
+        );
+      });
+      expect(screen.getByLabelText('Příjmení')).toHaveValue('Velká');
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+
+      expect(api.put).toHaveBeenCalledWith(
+        '/api/timekeeper/start-list/77',
+        expect.objectContaining({
+          racer_surname: 'Velká',
+          start_number: 42,
+          race_number_display: 'A42',
+        }),
+      );
+      expect(await screen.findByText('Velká Ema')).toBeInTheDocument();
     });
 
     it('drops the filter when the list is generated again', async () => {

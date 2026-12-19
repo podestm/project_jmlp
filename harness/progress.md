@@ -17,6 +17,17 @@ Template:
 
 ---
 
+## 2026-12-19 — Remaining offline bugs of the start list (TK-03)
+- Done: a racer shown twice and timed on both rows no longer loses a time silently, the temporary row's time is
+  parked as a conflict (`parkCompetingTimes`); a replayed addition first loads the current server row; an offline
+  row edit (names, start number, bib) survives a reload (`rowEdits.js`); an open edit stays open when the racer gets
+  a server id and takes over the numbers the server assigned.
+- Verified: frontend suite, eslint, style rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite
+  in CI only. Offline audit findings fixed. Not tried in a real browser with the network off.
+- Next: owner tries it on the test instance. Still open: a row edit the server refused stays visible offline until
+  the next online load; the category after an offline change of birth year updates only after sync.
+- Blocked / decisions needed: none.
+
 ## 2026-12-18 — Offline removal of a racer (TK-03)
 - Done (sync protocol change approved by the owner): an offline removal hides the racer at once and
   after a reload; the queued DELETE keeps order with the racer's addition, times and exclusion; nothing with a
@@ -27,9 +38,7 @@ Template:
   row no longer changes the revision of rows whose start number did not change.
 - Verified: failure-path tests (`offline/entryRemoval.test.js`), five offline audits, frontend suite, eslint, style
   rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite in CI only. Not tried in a real browser with DevTools offline.
-- Next: owner tries it on the test instance. Still open: an offline row edit is missing from the local snapshot
-  after a reload; an open edit of an offline-added racer closes when its id is remapped; when an addition's reply
-  was lost and the racer is timed under both the server row and the temporary one, the older time wins.
+- Next: owner tries it on the test instance. Open points were fixed on 2026-12-19, see above.
 - Blocked / decisions needed: none.
 
 ## 2026-12-18 — Compact start list for laptops (TK-01)

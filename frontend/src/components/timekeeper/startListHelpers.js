@@ -44,6 +44,36 @@ export const sortStartListEntries = (entries) =>
     return a.id - b.id;
   });
 
+/** Hodnoty řádku do formuláře opravy (Listina i Závodníci). */
+export const editFormOf = (entry) => ({
+  start_number: entry.start_number || '',
+  racer_name: entry.racer_name || '',
+  racer_surname: entry.racer_surname || '',
+  racer_year: entry.racer_year || '',
+  racer_sex: entry.racer_sex || '',
+  club_name: entry.club_name || '',
+  race_number_display: entry.race_number_display || '',
+});
+
+/**
+ * Otevřená oprava offline přidaného závodníka poté, co ho server přijal: pole,
+ * která obsluha nezměnila, převezmou hodnoty ze serveru. Uložení by jinak
+ * přepsalo startovní číslo a dres, které server právě přidělil.
+ *
+ * @param {object} form rozepsané hodnoty
+ * @param {object} base hodnoty při otevření opravy
+ * @param {object} entry řádek ze serveru
+ */
+export const rebaseEditForm = (form, base, entry) => {
+  const server = editFormOf(entry);
+  return Object.fromEntries(
+    Object.entries(form).map(([field, value]) => [
+      field,
+      value === base[field] ? server[field] : value,
+    ]),
+  );
+};
+
 const isBlank = (value) => value === '' || value === null || value === undefined;
 
 /** Look a system (display) number up in the active race-number options. */

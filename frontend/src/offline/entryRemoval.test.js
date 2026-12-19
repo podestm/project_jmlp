@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TimekeeperAPI } from '../config/timekeeperApi.js';
+import { startTimekeeperSync, TimekeeperAPI } from '../config/timekeeperApi.js';
 import { apiError, resetTimekeeperDb, setOnline, startListEntry } from '../test/helpers.js';
 import { timekeeperDb } from './db.js';
 import {
@@ -463,17 +463,153 @@ describe('adding a removed racer again', () => {
     expect((await timekeeperDb.syncQueue.toCollection().first()).sent_at).toBeTruthy();
   });
 
-  it('shows the time that the queue will still send after the remap', async () => {
+  it('leaves the choice to the operator when both duplicate rows were timed', async () => {
     await addRacer(TEMP_ID);
     await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
-    await timekeeperDb.startList.put({
-      ...startListEntry({ id: 90, race_id: RACE, time1: 31 }),
-      updated_local_at: '2999-01-01T00:00:00.000Z',
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE, time1: 31 }));
+    setOnline(true);
+
+    await replay((item) => {
+      if (item.endpoint === CREATE) return replayedAs(90);
+      // Jako backend: cizí revize a jiná hodnota je konflikt, bez revize by přepsal.
+      if (item.payload.base_revision) throw apiError(409, { code: 'stale_revision', entry_id: 90 });
+      return {};
     });
 
-    await remapTempEntry(TEMP_ID, createdAs(90).entry, { isReplay: true });
+    expect(await queueStatuses()).toEqual(['done', 'conflict']);
+    expect((await timekeeperDb.conflicts.toCollection().first()).payload.time1).toBe(30);
+    expect((await timekeeperDb.startList.get(90)).time1).toBe(31);
+  });
 
-    expect((await timekeeperDb.startList.get(90)).time1).toBe(30);
+  it('keeps the queued time of the server row when the addition merges into it', async () => {
+    await addRacer(TEMP_ID);
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE }));
+    await TimekeeperAPI.put(`${entryUrl(90)}/time`, { time1: 31 });
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+    setOnline(true);
+
+    await replay((item) => {
+      if (item.endpoint === CREATE) return { ...createdAs(90), merged_existing: true };
+      if (item.payload.base_revision) throw apiError(409, { code: 'stale_revision', entry_id: 90 });
+      return { revision: 'r2' };
+    });
+
+    expect(await queueStatuses()).toEqual(['done', 'done', 'conflict']);
+    expect((await timekeeperDb.startList.get(90)).time1).toBe(31);
+    // Nové kolo na témže řádku čekající rozhodnutí nezruší.
+    setOnline(false);
+    await TimekeeperAPI.put(`${entryUrl(90)}/time`, { time1: 31, time2: 45 });
+    setOnline(true);
+    await replay(() => ({ revision: 'r3' }));
+    expect(await queueStatuses()).toEqual(['done', 'done', 'conflict', 'done']);
+  });
+
+  it('parks the temporary time even when a newer one of the server row is a conflict', async () => {
+    await addRacer(TEMP_ID);
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE, time1: 33 }));
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+    await TimekeeperAPI.put(`${entryUrl(90)}/time`, { time1: 31 });
+    const parked = await timekeeperDb.syncQueue.orderBy('id').last();
+    await timekeeperDb.syncQueue.update(parked.id, { status: 'conflict' });
+
+    await remapTempEntry(TEMP_ID, createdAs(90).entry);
+
+    const time = await timekeeperDb.syncQueue.get(parked.id - 1);
+    expect(time.payload.base_revision).toBeTruthy();
+  });
+
+  it('does not overwrite a time another device saved before the addition was resent', async () => {
+    await addRacer(TEMP_ID);
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+    const sentTimes = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, { method, body }) => {
+        if (method === 'PUT') sentTimes.push(JSON.parse(body));
+        const current = startListEntry({ id: 90, race_id: RACE, time1: 31 });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => (method === 'GET' ? current : replayedAs(90)),
+        };
+      }),
+    );
+    setOnline(true);
+
+    const stop = startTimekeeperSync();
+    await vi.waitFor(() => expect(sentTimes).toHaveLength(1));
+    stop();
+
+    expect(sentTimes[0]).toMatchObject({ time1: 30, base_revision: expect.any(String) });
+  });
+
+  it('forcing the newest parked time settles the racer, also on the device', async () => {
+    await addRacer(TEMP_ID);
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30, time2: null });
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30, time2: 45 });
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE, time1: 31 }));
+    setOnline(true);
+    const answer = (item) => {
+      if (item.endpoint === CREATE) return { ...createdAs(90), merged_existing: true };
+      if (!item.payload.force_apply) throw apiError(409, { entry_id: 90 });
+      return { revision: 'r2' };
+    };
+    await replay(answer);
+    await replay(answer);
+    expect(await queueStatuses()).toEqual(['done', 'conflict', 'conflict']);
+
+    const newest = await timekeeperDb.conflicts.orderBy('id').last();
+    await resolveConflict(newest.id, 'force');
+    await replay(answer);
+
+    expect(await queueStatuses()).toEqual(['done', 'superseded', 'done']);
+    expect(await timekeeperDb.startList.get(90)).toMatchObject({ time1: 30, time2: 45 });
+  });
+
+  it('a cleared server row stays empty while the temporary time waits', async () => {
+    await addRacer(TEMP_ID);
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE, time1: 33 }));
+    await TimekeeperAPI.put(`${entryUrl(90)}/time`, { time1: null });
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+
+    await remapTempEntry(TEMP_ID, startListEntry({ id: 90, race_id: RACE, time1: 33 }));
+
+    expect((await timekeeperDb.startList.get(90)).time1).toBeNull();
+  });
+
+  it('restores a time typed over a parked one against the server value', async () => {
+    const draftsKey = `timing_drafts_${RACE}`;
+    await addRacer(TEMP_ID);
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+    await timekeeperDb.settings.put({
+      key: draftsKey,
+      value: { [TEMP_ID]: { time1: '32', base: { time1: 30 } } },
+    });
+
+    await remapTempEntry(TEMP_ID, startListEntry({ id: 90, race_id: RACE, time1: 31 }));
+
+    const drafts = (await timekeeperDb.settings.get(draftsKey)).value;
+    expect(drafts[90]).toMatchObject({ time1: '32', base: { time1: 31 } });
+  });
+
+  it('keeps the order when a newer time of the server row is still queued', async () => {
+    await addRacer(TEMP_ID);
+    await timekeeperDb.startList.put(startListEntry({ id: 90, race_id: RACE }));
+    await TimekeeperAPI.put(`${entryUrl(TEMP_ID)}/time`, { time1: 30 });
+    await TimekeeperAPI.put(`${entryUrl(90)}/time`, { time1: 31, base_revision: 'old' });
+    setOnline(true);
+
+    const revisions = [];
+    await replay((item) => {
+      if (item.endpoint === CREATE) return replayedAs(90);
+      revisions.push([item.payload.time1, item.payload.base_revision]);
+      return {};
+    });
+
+    expect(revisions).toEqual([
+      [30, undefined],
+      [31, 'old'],
+    ]);
   });
 
   it('a removal made after the remap survives a replayed merged addition', async () => {

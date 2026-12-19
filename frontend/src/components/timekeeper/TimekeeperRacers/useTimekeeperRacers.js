@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TimekeeperAPI } from '../../../config/timekeeperApi.js';
 import { compareRaceNumberCodes, normalizeRaceNumberCode } from '../../../utils/raceNumbers.js';
 import { storeSelectedRaceId } from '../frame/selectedRace.js';
 import {
   OFFLINE_QUEUED_TEXT,
+  editFormOf,
   findRaceNumberOption,
   getRaceNumberValidationError,
+  rebaseEditForm,
   resolveCategoryPreview,
   sortStartListEntries,
 } from '../startListHelpers.js';
@@ -74,6 +76,8 @@ export const useTimekeeperRacers = (selectedRaceId) => {
   // Inline editing state
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
+  // Řádek a hodnoty, se kterými se oprava otevřela.
+  const editOriginRef = useRef(null);
   const [editValidationError, setEditValidationError] = useState('');
 
   // Návrh čísla pro dohlášku: hned za posledním přiděleným (A1..A200, B1..).
@@ -120,9 +124,13 @@ export const useTimekeeperRacers = (selectedRaceId) => {
       const detail = event?.detail;
       if (!detail) return;
       setStartList((prev) => sortStartListEntries(remapEntriesInState(prev, detail)));
-      setEditingId((current) =>
-        current != null && Number(current) === Number(detail.tempId) ? detail.serverId : current,
-      );
+      const { tempId, serverId, entry } = detail;
+      const origin = editOriginRef.current;
+      if (origin?.id !== tempId) return;
+      setEditingId((current) => (current === tempId ? serverId : current));
+      if (serverId == null) return;
+      editOriginRef.current = { id: serverId, form: editFormOf(entry) };
+      setEditForm((form) => rebaseEditForm(form, origin.form, entry));
     };
     window.addEventListener(ENTRY_REMAPPED_EVENT, onRemapped);
     return () => window.removeEventListener(ENTRY_REMAPPED_EVENT, onRemapped);
@@ -271,14 +279,8 @@ export const useTimekeeperRacers = (selectedRaceId) => {
   // --- Inline editing ---
   const startEditing = useCallback((entry) => {
     setEditingId(entry.id);
-    setEditForm({
-      racer_name: entry.racer_name || '',
-      racer_surname: entry.racer_surname || '',
-      racer_year: entry.racer_year || '',
-      racer_sex: entry.racer_sex || '',
-      club_name: entry.club_name || '',
-      race_number_display: entry.race_number_display || '',
-    });
+    editOriginRef.current = { id: entry.id, form: editFormOf(entry) };
+    setEditForm(editFormOf(entry));
     setEditValidationError('');
   }, []);
 
@@ -335,7 +337,9 @@ export const useTimekeeperRacers = (selectedRaceId) => {
         setStartList((prev) =>
           sortStartListEntries(
             prev.map((entry) =>
-              entry.id === editingId ? { ...entry, ...body, pending_sync: true } : entry,
+              entry.id === editingId
+                ? { ...entry, ...body, ...result?.localEntry, id: entry.id, pending_sync: true }
+                : entry,
             ),
           ),
         );

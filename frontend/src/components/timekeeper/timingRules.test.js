@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyForcedTimes,
   buildTimeUpdate,
   calculateTimeSum,
   findRowInDirection,
@@ -8,6 +9,7 @@ import {
   mergeRestoredDrafts,
   normalizeDraft,
   parseStoredTime,
+  remapTimeDrafts,
 } from './timingRules.js';
 
 describe('parseStoredTime', () => {
@@ -173,5 +175,57 @@ describe('nulový čas', () => {
       time2: 31.5,
     });
     expect(normalizeDraft({ time1: 0, time2: '' })).toMatchObject({ time1: null, time2: null });
+  });
+});
+
+describe('remapTimeDrafts', () => {
+  const draft = (time1) => ({ time1, time2: '', dnf: false, dns: false, dsq: false });
+  const detail = { tempId: -5, serverId: 77, entry: { id: 77, time1: 31 } };
+
+  it('shows the server time when the saved time waits as a conflict', () => {
+    const times = { [-5]: draft('30') };
+
+    const { edited, original } = remapTimeDrafts(times, times, detail);
+
+    expect(edited).toEqual({ 77: draft('31') });
+    expect(original).toEqual({ 77: draft('31') });
+  });
+
+  it('keeps the server row time when only that row was timed', () => {
+    const times = { [-5]: draft(''), 77: draft('31') };
+
+    const { edited } = remapTimeDrafts(times, times, detail);
+
+    expect(edited).toEqual({ 77: draft('31') });
+  });
+
+  it('does not take an outdated saved time of the server row for unsaved typing', () => {
+    const times = { [-5]: draft('30'), 77: draft('31') };
+    const corrected = { ...detail, entry: { id: 77, time1: 33 } };
+
+    const { edited, original } = remapTimeDrafts(times, times, corrected);
+
+    expect(edited).toEqual({ 77: draft('33') });
+    expect(original).toEqual({ 77: draft('33') });
+  });
+
+  it('never drops a time that has not been saved yet', () => {
+    const { edited } = remapTimeDrafts({ [-5]: draft('32') }, { [-5]: draft('30') }, detail);
+
+    expect(edited).toEqual({ 77: draft('32') });
+  });
+});
+
+describe('applyForcedTimes', () => {
+  const draft = (time1) => ({ time1, time2: '', dnf: false, dns: false, dsq: false });
+
+  it('shows the forced time unless another one is being typed', () => {
+    const original = { 1: draft('31'), 2: draft('31') };
+    const edited = { 1: draft('31'), 2: draft('32') };
+
+    const next = applyForcedTimes(edited, original, { 1: { time1: 30 }, 2: { time1: 30 } });
+
+    expect(next.edited).toEqual({ 1: draft('30'), 2: draft('32') });
+    expect(next.original).toEqual({ 1: draft('30'), 2: draft('30') });
   });
 });

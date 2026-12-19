@@ -9,10 +9,12 @@ import { storeSelectedRaceId } from '../frame/selectedRace.js';
 import {
   OFFLINE_QUEUED_TEXT,
   activeEntries,
+  editFormOf,
   findRaceNumberOption,
   getRaceNumberValidationError,
   groupEntriesByCategory,
   isExcluded,
+  rebaseEditForm,
   sortStartListEntries,
 } from '../startListHelpers.js';
 
@@ -39,6 +41,10 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
   // Drží aktuální loadStartList: odebrání závodníka čeká na potvrzení a listinu
   // načítá až po něm, kdy už může být funkce z původního vykreslení zastaralá.
   const loadStartListRef = useRef(null);
+  // Dočasné id -> serverové id řádků přemapovaných od otevření obrazovky.
+  const serverIdsRef = useRef({});
+  // Řádek a hodnoty, se kterými se oprava otevřela.
+  const editOriginRef = useRef(null);
 
   const loadStartList = async () => {
     if (!selectedRaceId) return;
@@ -75,8 +81,18 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
   // ho právě přidala obrazovka Závodníci v jiné záložce.
   useEffect(() => {
     const onRemapped = (event) => {
-      if (event?.detail)
-        setStartList((prev) => sortStartListEntries(remapEntriesInState(prev, event.detail)));
+      const detail = event?.detail;
+      if (!detail) return;
+      const { tempId, serverId } = detail;
+      if (serverId != null) serverIdsRef.current[tempId] = serverId;
+      setStartList((prev) => sortStartListEntries(remapEntriesInState(prev, detail)));
+      // Rozepsaná oprava zůstane otevřená, jen půjde na serverové id.
+      const origin = editOriginRef.current;
+      if (origin?.id !== tempId) return;
+      setEditingId((current) => (current === tempId ? serverId : current));
+      if (serverId == null) return;
+      editOriginRef.current = { id: serverId, form: editFormOf(detail.entry) };
+      setEditForm((form) => rebaseEditForm(form, origin.form, detail.entry));
     };
     window.addEventListener(ENTRY_REMAPPED_EVENT, onRemapped);
     return () => window.removeEventListener(ENTRY_REMAPPED_EVENT, onRemapped);
@@ -143,15 +159,8 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
   // --- Inline editing ---
   const startEditing = useCallback((entry) => {
     setEditingId(entry.id);
-    setEditForm({
-      start_number: entry.start_number || '',
-      racer_name: entry.racer_name || '',
-      racer_surname: entry.racer_surname || '',
-      racer_year: entry.racer_year || '',
-      racer_sex: entry.racer_sex || '',
-      club_name: entry.club_name || '',
-      race_number_display: entry.race_number_display || '',
-    });
+    editOriginRef.current = { id: entry.id, form: editFormOf(entry) };
+    setEditForm(editFormOf(entry));
     setEditValidationError('');
   }, []);
 
@@ -203,11 +212,11 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
           : null;
 
       const result = await TimekeeperAPI.put(`/api/timekeeper/start-list/${editingId}`, body);
+      // Během ukládání mohl offline přidaný závodník dostat serverové id.
+      const rowId = serverIdsRef.current[editingId] ?? editingId;
       if (result?.entry) {
         setStartList((prev) =>
-          sortStartListEntries(
-            prev.map((entry) => (entry.id === editingId ? result.entry : entry)),
-          ),
+          sortStartListEntries(prev.map((entry) => (entry.id === rowId ? result.entry : entry))),
         );
       } else {
         // Offline: požadavek leží ve frontě a žádný `entry` se nevrátil, takže
@@ -215,7 +224,9 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
         setStartList((prev) =>
           sortStartListEntries(
             prev.map((entry) =>
-              entry.id === editingId ? { ...entry, ...body, pending_sync: true } : entry,
+              entry.id === rowId
+                ? { ...entry, ...body, ...result?.localEntry, id: entry.id, pending_sync: true }
+                : entry,
             ),
           ),
         );

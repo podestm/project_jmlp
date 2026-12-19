@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   activeEntries,
   categoryLabel,
+  editFormOf,
   findRaceNumberOption,
   getRaceNumberValidationError,
   groupEntriesByCategory,
   isExcluded,
+  rebaseEditForm,
   resolveCategoryPreview,
   sortStartListEntries,
   withoutExcluded,
@@ -255,5 +257,24 @@ describe('vyřazení ze startky', () => {
     expect(printed[0].entries.map((e) => e.id)).toEqual([1]);
     // Původní skupiny zůstávají, jak byly.
     expect(categories[0].entries).toHaveLength(2);
+  });
+});
+
+describe('rebaseEditForm', () => {
+  it('keeps what the operator typed and takes the rest from the server', () => {
+    const base = editFormOf(entry({ start_number: 41 }));
+    const form = { ...base, racer_surname: 'Opravený' };
+
+    const rebased = rebaseEditForm(
+      form,
+      base,
+      entry({ start_number: 42, race_number_display: 'A7' }),
+    );
+
+    expect(rebased).toMatchObject({
+      racer_surname: 'Opravený',
+      start_number: 42,
+      race_number_display: 'A7',
+    });
   });
 });

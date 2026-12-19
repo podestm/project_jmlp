@@ -12,6 +12,7 @@ import { applySyncedRevisions } from './localEdits.js';
 import {
   createTempIdOf,
   getTempEntryMap,
+  hasTimes,
   isServerRowInUse,
   remapTempEntry,
   removeLocalEntry,
@@ -64,7 +65,7 @@ const isServerRowRemoval = (row) => deletedEntryId(row.method, row.endpoint) > 0
 const isCreate = (row) => createTempIdOf(row.method, row.endpoint, row.payload) != null;
 
 /** Hláška z backendu (routers/timekeeper/start_list.py), hlídá ji jeho test. */
-const ENTRY_NOT_FOUND = 'Záznam na startovní listině nenalezen';
+export const ENTRY_NOT_FOUND = 'Záznam na startovní listině nenalezen';
 
 /**
  * Odešle položku. Odebrání závodníka, který už na serveru není (odebralo ho
@@ -101,6 +102,7 @@ const settleAcceptedCreate = async (tempId, row, response) => {
   if (isRemoved) {
     const isRowNeeded =
       response.merged_existing ||
+      hasTimes(response.entry) ||
       (await isServerRowInUse(tempId, serverId)) ||
       (isReplay && (await hasOtherAdditionOfRacer(row)));
     if (isRowNeeded) {

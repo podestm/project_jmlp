@@ -7,18 +7,19 @@ import { Alert, LoadingState, Select } from '../../ms/index.js';
 import { readSelectedRaceId, storeSelectedRaceId } from '../frame/selectedRace.js';
 import { useSerialSession } from '../SerialSessionProvider.jsx';
 import { START_LIST_REVISION_EVENT } from '../../../offline/localEdits.js';
-import {
-  ENTRY_REMAPPED_EVENT,
-  remapEntriesInState,
-  renameKey,
-} from '../../../offline/offlineEntries.js';
+import { ENTRY_REMAPPED_EVENT, remapEntriesInState } from '../../../offline/offlineEntries.js';
 import { getLocalRaceIds } from '../../../offline/localRaces.js';
 import { loadTimingDrafts } from '../../../offline/timingDrafts.js';
 import { useTimingDrafts } from '../useTimingDrafts.js';
 import { useInboxEvents } from '../useInboxEvents.js';
 import { useTabWriteLock } from '../useTabWriteLock.js';
 import { useTimeSaving } from '../useTimeSaving.jsx';
-import { mergeRestoredDrafts } from '../timingRules.js';
+import {
+  applyForcedTimes,
+  draftOfEntry,
+  mergeRestoredDrafts,
+  remapTimeDrafts,
+} from '../timingRules.js';
 import { forgetWriter, markWriterAlive, WRITER_HEARTBEAT_MS } from '../writerPresence.js';
 import { activeEntries, groupEntriesByCategory } from '../startListHelpers.js';
 import { formatDateLong } from '../../../utils/date.js';
@@ -172,6 +173,13 @@ export default function TimingEntry() {
     const onRevisions = (event) => {
       const revisions = event?.detail?.revisions;
       if (!revisions || Object.keys(revisions).length === 0) return;
+      const times = event.detail.times ?? {};
+      if (Object.keys(times).length) {
+        const forced = applyForcedTimes(editedTimesRef.current, originalTimesRef.current, times);
+        editedTimesRef.current = forced.edited;
+        originalTimesRef.current = forced.original;
+        setEditedTimes(forced.edited);
+      }
       setStartList((prev) => {
         let changed = false;
         const next = prev.map((entry) => {
@@ -179,7 +187,7 @@ export default function TimingEntry() {
           const revision = revisions[String(entry.id)] ?? null;
           if (entry.updated_at === revision) return entry;
           changed = true;
-          return { ...entry, updated_at: revision };
+          return { ...entry, ...times[entry.id], updated_at: revision };
         });
         return changed ? next : prev;
       });
@@ -195,10 +203,10 @@ export default function TimingEntry() {
     const onRemapped = (event) => {
       const detail = event?.detail;
       if (!detail) return;
-      const { tempId, serverId } = detail;
       setStartList((prev) => remapEntriesInState(prev, detail));
-      editedTimesRef.current = renameKey(editedTimesRef.current, tempId, serverId);
-      originalTimesRef.current = renameKey(originalTimesRef.current, tempId, serverId);
+      const remapped = remapTimeDrafts(editedTimesRef.current, originalTimesRef.current, detail);
+      editedTimesRef.current = remapped.edited;
+      originalTimesRef.current = remapped.original;
       setEditedTimes(editedTimesRef.current);
     };
     window.addEventListener(ENTRY_REMAPPED_EVENT, onRemapped);
@@ -256,13 +264,7 @@ export default function TimingEntry() {
       const byId = {};
       data.forEach((entry) => {
         byId[entry.id] = entry;
-        times[entry.id] = {
-          time1: entry.time1 != null ? String(entry.time1) : '',
-          time2: entry.time2 != null ? String(entry.time2) : '',
-          dnf: entry.dnf || false,
-          dns: entry.dns || false,
-          dsq: entry.dsq || false,
-        };
+        times[entry.id] = draftOfEntry(entry);
       });
       originalTimesRef.current = { ...times };
 
