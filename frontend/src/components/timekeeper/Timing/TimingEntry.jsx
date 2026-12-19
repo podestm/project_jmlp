@@ -16,6 +16,7 @@ import { useTabWriteLock } from '../useTabWriteLock.js';
 import { useTimeSaving } from '../useTimeSaving.jsx';
 import {
   applyForcedTimes,
+  calculateTimeSum,
   draftOfEntry,
   mergeRestoredDrafts,
   remapTimeDrafts,
@@ -187,7 +188,8 @@ export default function TimingEntry() {
           const revision = revisions[String(entry.id)] ?? null;
           if (entry.updated_at === revision) return entry;
           changed = true;
-          return { ...entry, ...times[entry.id], updated_at: revision };
+          const next = { ...entry, ...times[entry.id], updated_at: revision };
+          return times[entry.id] ? { ...next, time_sum: calculateTimeSum(next) } : next;
         });
         return changed ? next : prev;
       });
