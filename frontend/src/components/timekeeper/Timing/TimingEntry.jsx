@@ -12,6 +12,7 @@ import { getLocalRaceIds } from '../../../offline/localRaces.js';
 import { loadTimingDrafts } from '../../../offline/timingDrafts.js';
 import { useTimingDrafts } from '../useTimingDrafts.js';
 import { useInboxEvents } from '../useInboxEvents.js';
+import { useSettledRowEdits } from '../useSettledRowEdits.js';
 import { useTabWriteLock } from '../useTabWriteLock.js';
 import { useTimeSaving } from '../useTimeSaving.jsx';
 import {
@@ -197,6 +198,8 @@ export default function TimingEntry() {
     window.addEventListener(START_LIST_REVISION_EVENT, onRevisions);
     return () => window.removeEventListener(START_LIST_REVISION_EVENT, onRevisions);
   }, []);
+
+  useSettledRowEdits(setStartList);
 
   // Offline přidaný závodník dostal serverové id (nebo byl v Sync centru
   // zahozen): přepsat ho ve startovce i v rozepsaných časech, aby další

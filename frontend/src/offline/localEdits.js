@@ -1,7 +1,14 @@
 import { timekeeperDb } from './db.js';
 import { affectedEntryIds, deletedEntryId, excludedEntryId } from './entryTargets.js';
 import { getForcedTimes, removeLocalEntry } from './offlineEntries.js';
-import { editedRowId, rowEditChanges } from './rowEdits.js';
+import {
+  confirmedRowOf,
+  editedRowId,
+  hasQueuedRowEdit,
+  rowEditChanges,
+  rowFieldsOf,
+  withQueuedRowEdits,
+} from './rowEdits.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -36,12 +43,15 @@ export const computeTimeSum = (entry) => {
  * @returns {object|null} upravený řádek, nebo null když v cache není
  */
 export const updateStartListEntry = async (entryId, updater) => {
-  const existing = await timekeeperDb.startList.get(entryId);
-  if (!existing) return null;
-  const next = updater(existing);
-  next.time_sum = computeTimeSum(next);
-  await timekeeperDb.startList.put(next);
-  return next;
+  // V transakci: čas uložený mezi čtením a zápisem by se jinak přepsal zpátky.
+  return timekeeperDb.transaction('rw', timekeeperDb.startList, async () => {
+    const existing = await timekeeperDb.startList.get(entryId);
+    if (!existing) return null;
+    const next = updater(existing);
+    next.time_sum = computeTimeSum(next);
+    await timekeeperDb.startList.put(next);
+    return next;
+  });
 };
 
 /**
@@ -177,9 +187,17 @@ export const applyLocalMutation = async (
     // není celý řádek: online platí podoba ze serveru, offline se dopočítá.
     const rowId = editedRowId(method, endpoint);
     if (rowId == null || (syncedRemote && !serverEntry)) return;
-    return (
-      (await writeEntry(rowId, serverEntry ?? (await rowEditChanges(payload)), {})) ?? undefined
-    );
+    if (serverEntry) {
+      return (await writeEntry(rowId, { ...serverEntry, confirmed_row: null }, {})) ?? undefined;
+    }
+    const current = await timekeeperDb.startList.get(rowId);
+    if (!current) return;
+    const changes = await rowEditChanges(payload);
+    // Bez čekající úpravy platí řádek sám; uložené údaje by mohly být starší.
+    const confirmed = (await hasQueuedRowEdit(rowId))
+      ? confirmedRowOf(current)
+      : rowFieldsOf(current);
+    return writeEntry(rowId, { ...changes, confirmed_row: confirmed }, {});
   }
 
   if (method === 'POST') {
@@ -209,6 +227,51 @@ export const applyLocalMutation = async (
     }
 
     await writeThroughStartListCache(raceId, patches);
+  }
+};
+
+/**
+ * Vysílá se, když se o úpravě řádku rozhodlo: `changes` jsou údaje, které teď
+ * platí. Obrazovky si startovku drží ve vlastním stavu.
+ */
+export const ROW_EDIT_SETTLED_EVENT = 'timekeeper-row-edit-settled';
+
+/**
+ * Srovná řádek poté, co se změnil stav jeho úpravy ve frontě. Ukazuje vždycky
+ * údaje ze serveru a přes ně jen úpravy, které se teprve pošlou - odmítnutá
+ * zůstane v Sync centru, ale ve startovce by ukazovala třeba cizí dres.
+ *
+ * Selhání se polyká jako u applySyncedRevisions: zápis do snímku nesmí shodit
+ * synchronizaci.
+ *
+ * @param {object} item položka fronty
+ * @param {object} [response] odpověď serveru, když úpravu přijal
+ */
+export const settleRowEdit = async (item, response = null) => {
+  try {
+    const entryId = editedRowId(item.method, item.endpoint);
+    const row = entryId == null ? null : await timekeeperDb.startList.get(entryId);
+    if (!row) return;
+    let confirmed = confirmedRowOf(row);
+    if (response) {
+      confirmed = {
+        ...confirmed,
+        ...(response.entry ? rowFieldsOf(response.entry) : await rowEditChanges(item.payload)),
+      };
+    }
+    const [settled] = await withQueuedRowEdits([{ id: entryId, ...confirmed }]);
+    const changes = rowFieldsOf(settled);
+    const patch = { ...changes, confirmed_row: settled.confirmed_row ?? null };
+    const updated = await updateStartListEntry(entryId, (entry) => ({ ...entry, ...patch }));
+    if (!updated) return;
+    await writeThroughStartListCache(updated.race_id, new Map([[entryId, patch]]));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(ROW_EDIT_SETTLED_EVENT, { detail: { entryId, changes } }),
+      );
+    }
+  } catch {
+    // viz komentář výše
   }
 };
 

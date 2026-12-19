@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-19 — Refused offline row edits (TK-03)
+- Done: when the server refuses an offline row edit, the start list returns to the server values at once, on open
+  screens and after a reload; the edit stays in the Sync Center. The last server values are kept in `confirmed_row`
+  (`settleRowEdit`). A later time of the same racer no longer closes a refused edit there. An accepted edit takes over the server row, so the category follows a changed birth year.
+- Verified: frontend suite, eslint, style rules, build on a Mac; `harness/verify.sh` cannot run there. The previous
+  offline fixes run in production since 2026-12-19 (PR #34).
+- Next: manual run on the test instance with the network off, not done yet for any of the TK-03 fixes.
+- Blocked / decisions needed: none.
+
 ## 2026-12-19 — Remaining offline bugs of the start list (TK-03)
 - Done: a racer shown twice and timed on both rows no longer loses a time silently, the temporary row's time is
   parked as a conflict (`parkCompetingTimes`); a replayed addition first loads the current server row; an offline
@@ -24,8 +33,7 @@ Template:
   a server id and takes over the numbers the server assigned.
 - Verified: frontend suite, eslint, style rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite
   in CI only. Offline audit findings fixed. Not tried in a real browser with the network off.
-- Next: owner tries it on the test instance. Still open: a row edit the server refused stays visible offline until
-  the next online load; the category after an offline change of birth year updates only after sync.
+- Next: owner tries it on the test instance. The refused row edit was fixed the same day, see above.
 - Blocked / decisions needed: none.
 
 ## 2026-12-18 — Offline removal of a racer (TK-03)

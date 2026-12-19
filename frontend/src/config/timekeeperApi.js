@@ -2,7 +2,7 @@
 // Kept out of config/api.js so that public pages never pull in Dexie/IndexedDB.
 import { API_CONFIG, buildUrl, handleTimekeeperAuthError, timekeeperAuthHeaders } from './api.js';
 import { cacheGetResponse, readCachedResponse } from '../offline/startListCache.js';
-import { applyLocalMutation, revisionsFromResponse } from '../offline/localEdits.js';
+import { applyLocalMutation, revisionsFromResponse, settleRowEdit } from '../offline/localEdits.js';
 import {
   enqueueMutation,
   generateOpId,
@@ -168,6 +168,9 @@ const queueMutationWithLocalApply = async (
   const localEntry = isRemoval ? undefined : await applyLocalMutation(method, endpoint, data);
   const item = await enqueueMutation(method, endpoint, data, opId, { wasSent });
   if (isRemoval) await applyLocalMutation(method, endpoint, data);
+  // Mezi lokálním zápisem a zařazením mohla doběhnout starší úprava téhož řádku
+  // a tuhle ze snímku vrátit.
+  await settleRowEdit(item);
   // op_id / queue_id are returned so a caller can follow this exact mutation to
   // 'done' or 'dead' instead of guessing which queue row was its own - the
   // timing inbox uses them to decide when a confirmed time is really written.

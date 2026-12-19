@@ -15,6 +15,32 @@ const ROW_FIELDS = [
   'club_name',
 ];
 
+// Co úpravou vzniká odvozeně: dres podle systémového čísla, kategorie podle ročníku.
+const DERIVED_FIELDS = [
+  'race_number_display',
+  'race_number_id',
+  'race_number_actual',
+  'set_color',
+  'set_number',
+  'category_id',
+  'category_name',
+  'category_display_name',
+  'category_sex',
+  'category_rank',
+];
+
+/** Údaje řádku, které úprava mění - bez časů, vyřazení a revize. */
+export const rowFieldsOf = (row) =>
+  Object.fromEntries(
+    [...ROW_FIELDS, ...DERIVED_FIELDS].filter((field) => field in row).map((f) => [f, row[f]]),
+  );
+
+/**
+ * Údaje, které naposledy platily na serveru. U řádku s čekající úpravou je drží
+ * `confirmed_row`, aby se po odmítnutí měl kam vrátit.
+ */
+export const confirmedRowOf = (row) => row.confirmed_row ?? rowFieldsOf(row);
+
 /** Řádek, který zápis upravuje (ne jeho čas ani vyřazení), jinak null. */
 export const editedRowId = (method, endpoint = '') => {
   if ((method || '').toUpperCase() !== 'PUT') return null;
@@ -55,12 +81,15 @@ export const rowEditChanges = async (payload) => {
   return changes;
 };
 
+const getUnsentInOrder = () =>
+  timekeeperDb.syncQueue.where('status').anyOf(UNSYNCED_STATUSES).sortBy('created_at');
+
+export const hasQueuedRowEdit = async (entryId) =>
+  (await getUnsentInOrder()).some((item) => editedRowId(item.method, item.endpoint) === entryId);
+
 /** Doplní do řádků ze serveru úpravy, které ve frontě teprve čekají. */
 export const withQueuedRowEdits = async (rows) => {
-  const queued = await timekeeperDb.syncQueue
-    .where('status')
-    .anyOf(UNSYNCED_STATUSES)
-    .sortBy('created_at');
+  const queued = await getUnsentInOrder();
   const changesById = new Map();
   for (const item of queued) {
     const id = editedRowId(item.method, item.endpoint);
@@ -70,6 +99,6 @@ export const withQueuedRowEdits = async (rows) => {
   if (!changesById.size) return rows;
   return rows.map((row) => {
     const changes = changesById.get(Number(row?.id));
-    return changes ? { ...row, ...changes } : row;
+    return changes ? { ...row, ...changes, confirmed_row: confirmedRowOf(row) } : row;
   });
 };
