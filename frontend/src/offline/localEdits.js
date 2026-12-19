@@ -1,5 +1,7 @@
 import { timekeeperDb } from './db.js';
-import { affectedEntryIds, excludedEntryId } from './entryTargets.js';
+import { affectedEntryIds, deletedEntryId, excludedEntryId } from './entryTargets.js';
+import { getForcedTimes, removeLocalEntry } from './offlineEntries.js';
+import { editedRowId, rowEditChanges } from './rowEdits.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -108,6 +110,7 @@ export const revisionsFromResponse = (result) => ({
  * @param {object|null} [options.serverRevisions] mapa id -> revize u hromadného
  * @param {object|null} [options.serverEntry] serverova podoba řádku tam, kde
  *   tělo požadavku není sám řádek (přečíslování startovních čísel)
+ * @returns {Promise<object|undefined>} u úpravy řádku jeho nová lokální podoba
  */
 export const applyLocalMutation = async (
   method,
@@ -115,6 +118,12 @@ export const applyLocalMutation = async (
   payload = null,
   { syncedRemote = false, serverRevision = null, serverRevisions = null, serverEntry = null } = {},
 ) => {
+  const deletedId = deletedEntryId(method, endpoint);
+  if (deletedId != null) {
+    await removeLocalEntry(deletedId);
+    return;
+  }
+
   const localOnly = !syncedRemote;
 
   const revisionOf = (entry, entryId, { batch = false } = {}) => {
@@ -140,6 +149,7 @@ export const applyLocalMutation = async (
     if (updated) {
       await writeThroughStartListCache(updated.race_id, new Map([[entryId, updated]]));
     }
+    return updated;
   };
 
   // Vyřazení ze startky mění jen příznak, a to offline i online - jinak by
@@ -163,14 +173,13 @@ export const applyLocalMutation = async (
       return;
     }
 
-    // Zápis na řádek bez /time mění startovní číslo. Tělo požadavku není celý
-    // řádek, takže bez serverovy podoby není co promítnout - offline se tahle
-    // změna do snímku nedostane vůbec.
-    const entryMatch = endpoint.match(/^\/api\/timekeeper\/start-list\/(-?\d+)$/);
-    if (entryMatch && serverEntry) {
-      await writeEntry(Number(entryMatch[1]), serverEntry, {});
-    }
-    return;
+    // Zápis na řádek bez /time mění údaje závodníka a čísla. Tělo požadavku
+    // není celý řádek: online platí podoba ze serveru, offline se dopočítá.
+    const rowId = editedRowId(method, endpoint);
+    if (rowId == null || (syncedRemote && !serverEntry)) return;
+    return (
+      (await writeEntry(rowId, serverEntry ?? (await rowEditChanges(payload)), {})) ?? undefined
+    );
   }
 
   if (method === 'POST') {
@@ -220,6 +229,7 @@ export const applySyncedRevisions = async (queueItem, response) => {
     const { serverRevision, serverRevisions } = revisionsFromResponse(response);
     const patchesByRace = new Map();
     const appliedRevisions = {};
+    const forcedTimes = await getForcedTimes(queueItem);
 
     for (const entryId of ids) {
       let revision = null;
@@ -233,6 +243,7 @@ export const applySyncedRevisions = async (queueItem, response) => {
 
       const updated = await updateStartListEntry(entryId, (entry) => ({
         ...entry,
+        ...forcedTimes.get(entryId),
         updated_at: revision,
         updated_local_only: false,
       }));
@@ -250,7 +261,7 @@ export const applySyncedRevisions = async (queueItem, response) => {
     if (typeof window !== 'undefined' && Object.keys(appliedRevisions).length) {
       window.dispatchEvent(
         new CustomEvent(START_LIST_REVISION_EVENT, {
-          detail: { revisions: appliedRevisions },
+          detail: { revisions: appliedRevisions, times: Object.fromEntries(forcedTimes) },
         }),
       );
     }

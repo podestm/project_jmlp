@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { TimekeeperAPI } from '../../config/timekeeperApi.js';
 import ConflictDialogMessage from './ConflictDialogMessage.jsx';
 import {
+  draftOfEntry,
   buildTimeUpdate,
   calculateTimeSum,
   clearZeroTimes,
@@ -195,13 +196,7 @@ export function useTimeSaving({
       const mine = normalizeDraft(draft);
       const racerLabel =
         `${fresh.racer_surname || ''} ${fresh.racer_name || ''}`.trim() || `#${entryId}`;
-      const serverDraft = {
-        time1: fresh.time1 != null ? String(fresh.time1) : '',
-        time2: fresh.time2 != null ? String(fresh.time2) : '',
-        dnf: Boolean(fresh.dnf),
-        dns: Boolean(fresh.dns),
-        dsq: Boolean(fresh.dsq),
-      };
+      const serverDraft = draftOfEntry(fresh);
 
       // Na serveru už je přesně to, co obsluha ukládá (fronta to mezitím
       // doručila, nebo přišel tentýž čas z impulzu): není co rozhodovat.

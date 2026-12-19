@@ -9,7 +9,7 @@ const EDGE = 8;
  * myší a při fokusu klávesnicí, zmizí při Escape, odjetí a ztrátě fokusu.
  * Jediné dítě dostane aria-describedby, takže poznámku přečte i čtečka.
  * Obal je span, takže bublina funguje i u zakázaného tlačítka.
- * - placement: bottom (výchozí) | top
+ * - placement: bottom (výchozí) | top | start (vedle prvku, v nabídkách)
  */
 export default function Tooltip({ text, placement = 'bottom', children, className }) {
   const id = useId();

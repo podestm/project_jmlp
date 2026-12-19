@@ -1,3 +1,9 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px var(--ms-space-6);
+}
+
 .single,
 .list {
   display: flex;
@@ -14,23 +20,17 @@
   gap: var(--ms-space-5);
 }
 
-.summary {
-  font-weight: 600;
-  font-size: var(--ms-fs-base);
-}
-
 .count {
   font-family: var(--ms-font-mono);
   color: var(--ms-navy);
 }
 
-.excluded {
-  margin-inline-start: var(--ms-space-2);
-  font-weight: 400;
-  color: var(--ms-ink-body);
-}
-
 @media (max-width: 1279.98px) {
+  .head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .withPanel {
     grid-template-columns: minmax(0, 1fr);
   }

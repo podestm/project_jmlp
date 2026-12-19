@@ -1,9 +1,17 @@
 import { isNetworkErrorMessage } from './connectivity.js';
 import { timekeeperDb } from './db.js';
-import { createTempIdOf, removeLocalEntry } from './offlineEntries.js';
 import {
+  createTempIdOf,
+  isCompetingTime,
+  removeLocalEntry,
+  resolveTempIdsStored,
+} from './offlineEntries.js';
+import {
+  deletedEntryId,
   excludedEntryId,
+  getQueuedDeletedEntryIds,
   getQueuedMutationKeys,
+  isAdditionHeldByRemoval,
   mutationKeys,
   stripSupersededRevisions,
 } from './entryTargets.js';
@@ -43,12 +51,37 @@ const createQueueItem = (method, endpoint, payload = null, opId = null) => ({
   payload,
 });
 
-export const enqueueMutation = async (method, endpoint, payload = null, opId = null) => {
+/**
+ * @param {boolean} [options.wasSent] požadavek už odešel přímo a nevrátila se
+ *   odpověď, takže na server dorazit mohl (`sent_at`, hasOtherAdditionOfRacer)
+ */
+export const enqueueMutation = async (
+  method,
+  endpoint,
+  payload = null,
+  opId = null,
+  { wasSent = false } = {},
+) => {
   const safePayload = await stripSupersededRevisions(endpoint, payload);
-  const item = createQueueItem(method, endpoint, safePayload, opId);
-  const id = await timekeeperDb.syncQueue.add(item);
+  // Dočasné id se překládá v jedné transakci se zařazením: kdyby server
+  // závodníka přijal mezi tím, zápis by ve frontě zůstal pod starým id
+  // a novější čas téhož závodníka by ho předběhl.
+  const queued = await timekeeperDb.transaction(
+    'rw',
+    timekeeperDb.syncQueue,
+    timekeeperDb.settings,
+    async () => {
+      const resolved = await resolveTempIdsStored(endpoint, safePayload);
+      const item = {
+        ...createQueueItem(method, resolved.endpoint, resolved.payload, opId),
+        sent_at: wasSent ? nowIso() : null,
+      };
+      const id = await timekeeperDb.syncQueue.add(item);
+      return { ...item, id };
+    },
+  );
   notifyQueueChanged();
-  return { ...item, id };
+  return queued;
 };
 
 /**
@@ -58,13 +91,34 @@ export const enqueueMutation = async (method, endpoint, payload = null, opId = n
  * první a starší přehrávka by pak novější naměřený čas přepsala.
  *
  * Porovnává se podle mutationKeys: čas čeká za časem, vyřazení za vyřazením.
+ * Přidání závodníka navíc čeká na odebrání (isAdditionHeldByRemoval).
  */
 export const hasUnsyncedMutationFor = async (method, endpoint, payload) => {
   const keys = mutationKeys(method, endpoint, payload);
   if (!keys.length) return false;
+  const isCreate = createTempIdOf(method, endpoint, payload) != null;
+  if (isCreate && (await isAdditionHeldByRemoval())) return true;
 
   const queuedKeys = await getQueuedMutationKeys();
   return queuedKeys.size ? keys.some((key) => queuedKeys.has(key)) : false;
+};
+
+/** Uzavře otevřené konflikty položky fronty, která už na server nepůjde. */
+const closeConflictsOf = async (queueItemId, action) => {
+  const open = await timekeeperDb.conflicts
+    .where('queue_item_id')
+    .equals(queueItemId)
+    .filter((conflict) => !conflict.resolved)
+    .toArray();
+  await Promise.all(
+    open.map((conflict) =>
+      timekeeperDb.conflicts.update(conflict.id, {
+        resolved: 1,
+        resolved_at: nowIso(),
+        resolution_action: action,
+      }),
+    ),
+  );
 };
 
 /**
@@ -75,6 +129,8 @@ export const hasUnsyncedMutationFor = async (method, endpoint, payload) => {
  *
  * Překonává se jen stejný druh zápisu (mutationKeys): vyřazení ze startky
  * neruší zaparkovaný čas téhož závodníka a zápis času neruší vyřazení.
+ * Odebrání závodníka ruší oba druhy, ale jen zápisy, které patří celé jemu -
+ * zaparkované „Uložit vše“ nese i časy ostatních.
  *
  * @param {string|null} [createdBefore] parkovat jen zápisy starší než tenhle
  *   okamžik - při přehrávání fronty je to čas vzniku právě odeslané položky,
@@ -86,12 +142,17 @@ export const supersedeParkedOpsFor = async (method, endpoint, payload, createdBe
   if (!keys.length) return 0;
 
   const targetKeys = new Set(keys);
+  const isRemoval = deletedEntryId(method, endpoint) != null;
   const parked = await timekeeperDb.syncQueue.where('status').anyOf('conflict', 'dead').toArray();
   const cutoff = createdBefore ? Date.parse(createdBefore) : Number.POSITIVE_INFINITY;
 
   const superseded = parked.filter((row) => {
     const rowKeys = mutationKeys(row.method, row.endpoint, row.payload);
-    if (!rowKeys.some((key) => targetKeys.has(key))) return false;
+    const isTarget = (key) => targetKeys.has(key);
+    // Dva časy téhož závodníka: zmizet smí až rozhodnutím obsluhy, tedy když
+    // vynutí novější z nich - starší by ho pak jinak přepsal zpátky.
+    if (!isRemoval && isCompetingTime(row) && !isCompetingTime({ payload })) return false;
+    if (!rowKeys.some(isTarget) || (isRemoval && !rowKeys.every(isTarget))) return false;
     if (!Number.isFinite(cutoff)) return true;
     const createdAt = Date.parse(row.created_at || '');
     return Number.isFinite(createdAt) && createdAt < cutoff;
@@ -99,10 +160,10 @@ export const supersedeParkedOpsFor = async (method, endpoint, payload, createdBe
 
   if (!superseded.length) return 0;
 
-  const reason =
-    excludedEntryId(method, endpoint) != null
-      ? 'Nahrazeno novějším vyřazením či vrácením téhož závodníka.'
-      : 'Nahrazeno novějším zápisem téhož času.';
+  let reason = 'Nahrazeno novějším zápisem téhož času.';
+  if (isRemoval) reason = 'Závodník byl ze startovky odebrán.';
+  else if (excludedEntryId(method, endpoint) != null)
+    reason = 'Nahrazeno novějším vyřazením či vrácením téhož závodníka.';
 
   await Promise.all(
     superseded.map(async (row) => {
@@ -112,21 +173,7 @@ export const supersedeParkedOpsFor = async (method, endpoint, payload, createdBe
         last_error: reason,
       });
 
-      const open = await timekeeperDb.conflicts
-        .where('queue_item_id')
-        .equals(row.id)
-        .filter((conflict) => !conflict.resolved)
-        .toArray();
-
-      await Promise.all(
-        open.map((conflict) =>
-          timekeeperDb.conflicts.update(conflict.id, {
-            resolved: 1,
-            resolved_at: nowIso(),
-            resolution_action: 'superseded',
-          }),
-        ),
-      );
+      await closeConflictsOf(row.id, 'superseded');
     }),
   );
 
@@ -341,39 +388,34 @@ const forcePayload = (payload, entryId) => {
 /**
  * Zahozené přidání offline závodníka: dočasný řádek zmizí ze startovky
  * a navazující zápisy (časy, vyřazení s jeho dočasným id) se zahodí taky -
- * bez řádku nemají kam dorazit. Rozhoduje o tom rozhodčí výslovně (Drop).
+ * bez řádku nemají kam dorazit. Rozhoduje o tom rozhodčí výslovně (Drop, nebo
+ * odebrání závodníka). Z „Uložit vše“ vypadne jen jeho čas, ostatní zůstanou.
  */
-const dropDependentsOfCreate = async (queueItemId) => {
-  const item = await timekeeperDb.syncQueue.get(queueItemId);
-  const tempId = item ? createTempIdOf(item.method, item.endpoint, item.payload) : null;
-  if (tempId == null) return;
+export const dropWritesOfTempEntry = async (tempId) => {
   const keys = new Set([`entry:${tempId}`, `excluded:${tempId}`]);
   const rows = await timekeeperDb.syncQueue
     .where('status')
     .anyOf('pending', 'failed', 'conflict', 'dead')
     .toArray();
   for (const row of rows) {
-    if (row.id === queueItemId) continue;
+    if (createTempIdOf(row.method, row.endpoint, row.payload) != null) continue;
     if (!mutationKeys(row.method, row.endpoint, row.payload).some((key) => keys.has(key))) continue;
+    const otherEntries = (row.payload?.entries ?? []).filter(
+      (entry) => Number(entry?.entry_id) !== tempId,
+    );
+    if (otherEntries.length) {
+      await timekeeperDb.syncQueue.update(row.id, {
+        payload: { ...row.payload, entries: otherEntries },
+        updated_at: nowIso(),
+      });
+      continue;
+    }
     await timekeeperDb.syncQueue.update(row.id, {
       status: 'dropped',
       updated_at: nowIso(),
       last_error: 'Zahozeno spolu s offline přidaným závodníkem.',
     });
-    const open = await timekeeperDb.conflicts
-      .where('queue_item_id')
-      .equals(row.id)
-      .filter((conflict) => !conflict.resolved)
-      .toArray();
-    await Promise.all(
-      open.map((conflict) =>
-        timekeeperDb.conflicts.update(conflict.id, {
-          resolved: 1,
-          resolved_at: nowIso(),
-          resolution_action: 'drop',
-        }),
-      ),
-    );
+    await closeConflictsOf(row.id, 'drop');
   }
   await removeLocalEntry(tempId);
 };
@@ -414,7 +456,9 @@ export const resolveConflict = async (conflictId, action = 'drop') => {
         status: 'dropped',
         updated_at: nowIso(),
       });
-      await dropDependentsOfCreate(queueItemId);
+      const item = await timekeeperDb.syncQueue.get(queueItemId);
+      const tempId = item ? createTempIdOf(item.method, item.endpoint, item.payload) : null;
+      if (tempId != null) await dropWritesOfTempEntry(tempId);
     }
   }
 
@@ -424,4 +468,57 @@ export const resolveConflict = async (conflictId, action = 'drop') => {
     resolution_action: action,
   });
   notifyQueueChanged();
+};
+
+/**
+ * Zahodí odebrání řádku (obsluha závodníka mezitím přidala znovu). I zaparkované:
+ * „Zkusit znovu“ v Sync centru by přidaného závodníka smazalo.
+ */
+export const dropQueuedRemovalOf = async (entryId) => {
+  const rows = await timekeeperDb.syncQueue
+    .where('status')
+    .anyOf('pending', 'failed', 'conflict', 'dead')
+    .toArray();
+  for (const row of rows) {
+    if (deletedEntryId(row.method, row.endpoint) !== entryId) continue;
+    await timekeeperDb.syncQueue.update(row.id, {
+      status: 'dropped',
+      updated_at: nowIso(),
+      last_error: 'Závodník byl na startovku přidán znovu.',
+    });
+    await closeConflictsOf(row.id, 'drop');
+  }
+};
+
+// Přidání, které vyčerpalo pokusy, se kvůli odebrání zkouší dál jednou za minutu.
+const REMOVED_CREATE_RETRY_MS = 60000;
+
+/**
+ * Dořeší zaparkovaná přidání závodníků, které obsluha mezitím odebrala.
+ *
+ * - Server přidání odmítl: není co řešit, přidání i odebrání se zahodí
+ *   a v Sync centru nezůstane konflikt. Neplatí pro 404 - ta může přijít od
+ *   proxy během nasazení a závodník na serveru být může.
+ * - Přidání vyčerpalo pokusy na chybách serveru: závodník na něm být může
+ *   i nemusí, takže se zkouší dál - až projde, odejde i odebrání.
+ */
+export const settleCreatesOfRemoved = async () => {
+  const removedIds = await getQueuedDeletedEntryIds();
+  if (!removedIds.size) return;
+  const isRemoved = (row) =>
+    removedIds.has(createTempIdOf(row.method, row.endpoint, row.payload) ?? undefined);
+
+  for (const conflict of await getOpenConflicts()) {
+    if (isRemoved(conflict) && conflict.status_code !== 404)
+      await resolveConflict(conflict.id, 'drop');
+  }
+  const dead = await timekeeperDb.syncQueue.where('status').equals('dead').toArray();
+  for (const row of dead.filter(isRemoved)) {
+    await timekeeperDb.syncQueue.update(row.id, {
+      status: 'failed',
+      retry_count: MAX_RETRIES - 1,
+      next_retry_at: new Date(Date.now() + REMOVED_CREATE_RETRY_MS).toISOString(),
+      updated_at: nowIso(),
+    });
+  }
 };

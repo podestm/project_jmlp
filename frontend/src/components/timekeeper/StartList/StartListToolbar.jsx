@@ -1,82 +1,124 @@
-import { Button, ButtonLink, Tooltip } from '../../ms/index.js';
+import { Button, ButtonLink, Input, Menu, Select } from '../../ms/index.js';
 import { SECOND_RUN_BY_RESULTS, SECOND_RUN_SAME } from '../../../pdf/liza/adapters.js';
 import styles from './StartListToolbar.module.css';
 
 /**
- * Akce nad startovní listinou (TkStartovniListina): generování z přihlášek,
- * závodníci, smazání listiny a přechod na zadávání časů; pod tím tisk.
- * Tisk a mazání jen tehdy, když na listině někdo je.
+ * Akce nad startovní listinou: hledání a kategorie, nabídky Listina
+ * (generování, smazání) a Tisk, přechod na zadávání časů. Prázdná listina
+ * nabízí jen generování.
  */
-export default function StartListToolbar({ hasEntries, setup, print, onClear }) {
+export default function StartListToolbar({
+  hasEntries,
+  categories,
+  filter,
+  onFilterChange,
+  setup,
+  print,
+  onClear,
+}) {
   const { pdf, printStartList, printClubList } = print;
+  const generateLabel = setup.open ? 'Zrušit generování' : 'Generovat z přihlášek';
+  const generateIcon = setup.open ? 'close' : 'list-plus';
+  const toggleSetup = setup.open ? setup.closeSetup : setup.openSetup;
+
+  if (!hasEntries) {
+    return (
+      <div className={styles.toolbar}>
+        <Button
+          size="sm"
+          icon={generateIcon}
+          aria-pressed={setup.open}
+          disabled={setup.generating}
+          onClick={toggleSetup}
+        >
+          {generateLabel}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.toolbar}>
-      <div className={styles.row}>
-        <Button
-          icon={setup.open ? 'close' : 'list-plus'}
-          aria-pressed={setup.open}
-          disabled={setup.generating}
-          onClick={setup.open ? setup.closeSetup : setup.openSetup}
+      <div className={styles.filters}>
+        <Input
+          size="sm"
+          type="search"
+          aria-label="Hledat závodníka"
+          placeholder="Jméno, oddíl, číslo"
+          className={styles.search}
+          value={filter.query}
+          onChange={(event) => onFilterChange({ ...filter, query: event.target.value })}
+        />
+        <Select
+          size="sm"
+          aria-label="Kategorie"
+          className={styles.category}
+          value={filter.categoryKey}
+          onChange={(event) => onFilterChange({ ...filter, categoryKey: event.target.value })}
         >
-          {setup.open ? 'Zrušit generování' : 'Generovat z přihlášek'}
-        </Button>
-        <ButtonLink to="/timekeeper/racers" icon="user-plus">
-          Závodníci
-        </ButtonLink>
-        {hasEntries && (
-          <Button icon="trash" variant="danger" onClick={onClear}>
-            Smazat listinu
-          </Button>
-        )}
-        {hasEntries && (
-          <ButtonLink
-            to="/timekeeper/timing"
-            variant="primary"
-            iconEnd="arrow-right"
-            className={styles.timing}
-          >
-            Zadávání časů
-          </ButtonLink>
-        )}
+          <option value="">Všechny kategorie</option>
+          {categories.map((category) => (
+            <option key={category.key} value={category.key}>
+              {category.category_name}
+            </option>
+          ))}
+        </Select>
       </div>
-
-      {hasEntries && (
-        <div className={styles.row}>
-          <span className={styles.caps}>Tisk</span>
-          <div className={styles.group} role="group" aria-label="Tisk startovní listiny">
-            <Button
-              size="sm"
-              icon="printer"
-              busy={pdf.generating}
-              onClick={() => printStartList(1)}
-            >
-              Startovka 1. kola
-            </Button>
-            <Tooltip text="Pořadí jako 1. kolo, bez DSQ/DNF/DNS">
-              <Button
-                size="sm"
-                disabled={pdf.generating}
-                onClick={() => printStartList(2, SECOND_RUN_SAME)}
-              >
-                2. kolo
-              </Button>
-            </Tooltip>
-            <Tooltip text="Nejrychlejší startuje první">
-              <Button
-                size="sm"
-                disabled={pdf.generating}
-                onClick={() => printStartList(2, SECOND_RUN_BY_RESULTS)}
-              >
-                2. kolo podle výsledků
-              </Button>
-            </Tooltip>
-          </div>
-          <Button size="sm" icon="users" disabled={pdf.generating} onClick={printClubList}>
-            Rozpis po klubech
-          </Button>
-        </div>
-      )}
+      <div className={styles.actions}>
+        <Menu
+          label="Listina"
+          icon="list"
+          busy={setup.generating}
+          items={[
+            { id: 'generate', label: generateLabel, icon: generateIcon, onSelect: toggleSetup },
+            {
+              id: 'clear',
+              label: 'Smazat listinu',
+              icon: 'trash',
+              danger: true,
+              separated: true,
+              onSelect: onClear,
+            },
+          ]}
+        />
+        <Menu
+          label="Tisk"
+          icon="printer"
+          busy={pdf.generating}
+          items={[
+            {
+              id: 'run1',
+              label: 'Startovka 1. kola',
+              icon: 'printer',
+              onSelect: () => printStartList(1),
+            },
+            {
+              id: 'run2',
+              label: 'Startovka 2. kola',
+              icon: 'printer',
+              note: 'Pořadí jako 1. kolo, bez DSQ/DNF/DNS',
+              onSelect: () => printStartList(2, SECOND_RUN_SAME),
+            },
+            {
+              id: 'run2-by-results',
+              label: '2. kolo podle výsledků',
+              icon: 'list-numbered',
+              note: 'Nejrychlejší startuje první',
+              onSelect: () => printStartList(2, SECOND_RUN_BY_RESULTS),
+            },
+            {
+              id: 'clubs',
+              label: 'Rozpis po klubech',
+              icon: 'users',
+              separated: true,
+              onSelect: printClubList,
+            },
+          ]}
+        />
+        <ButtonLink to="/timekeeper/timing" size="sm" variant="primary" iconEnd="arrow-right">
+          Zadávání časů
+        </ButtonLink>
+      </div>
     </div>
   );
 }

@@ -20,6 +20,7 @@ export const queueStatus = (status) =>
 const TIME_ENDPOINT = /\/start-list\/(-?\d+)\/time$/;
 const BULK_ENDPOINT = /\/races\/\d+\/times$/;
 const EXCLUDED_ENDPOINT = /\/start-list\/(-?\d+)\/excluded$/;
+const ENTRY_ENDPOINT = /\/start-list\/(-?\d+)$/;
 const CREATE_ENDPOINT = /\/start-list\/entry$/;
 
 const present = (value) => value !== null && value !== undefined && value !== '';
@@ -60,6 +61,8 @@ export const describeQueueItem = (item) => {
   match = EXCLUDED_ENDPOINT.exec(endpoint);
   if (match)
     return `Záznam #${match[1]}: ${payload.excluded ? 'vyřazení ze startovky' : 'návrat na startovku'}`;
+  match = ENTRY_ENDPOINT.exec(endpoint);
+  if (match && item.method === 'DELETE') return `Záznam #${match[1]}: odebrání ze startovky`;
   if (isCreateEntry(item)) return `Dohláška: ${createdRacerName(item)}`;
   return `${item?.method || ''} ${endpoint}`.trim();
 };

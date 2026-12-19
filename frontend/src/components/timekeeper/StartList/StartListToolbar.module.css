@@ -1,44 +1,35 @@
 .toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: var(--ms-space-4) 18px;
-  border: 1px solid var(--ms-line);
-  border-radius: var(--ms-radius-card);
-  background: var(--ms-surface-card);
-}
-
-.row {
-  display: flex;
+  flex-grow: 1;
   flex-wrap: wrap;
-  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
 }
 
-.row + .row {
-  padding-block-start: 14px;
-  border-top: 1px solid var(--ms-line);
-}
-
-.timing {
-  margin-inline-start: auto;
-}
-
-.caps {
-  font-family: var(--ms-font-display);
-  font-weight: 700;
-  font-size: var(--ms-fs-2xs);
-  letter-spacing: var(--ms-tracking-caps);
-  text-transform: uppercase;
-  color: var(--ms-navy);
-}
-
-/* Tři tisky kol jako jedna skupina tlačítek s společným rámečkem. */
-.group {
+.filters {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 360px;
+  justify-content: flex-end;
+  gap: 10px;
+  min-inline-size: 0;
 }
 
-.group > * + * {
-  margin-inline-start: -1.5px;
+.filters .search {
+  max-inline-size: 340px;
+}
+
+.filters .category {
+  flex: 0 0 190px;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* Pod 1280 px je lišta na vlastním řádku pod nadpisem. */
+@media (max-width: 1279.98px) {
+  .filters .search {
+    max-inline-size: none;
+  }
 }

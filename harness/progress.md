@@ -17,6 +17,46 @@ Template:
 
 ---
 
+## 2026-12-19 — Remaining offline bugs of the start list (TK-03)
+- Done: a racer shown twice and timed on both rows no longer loses a time silently, the temporary row's time is
+  parked as a conflict (`parkCompetingTimes`); a replayed addition first loads the current server row; an offline
+  row edit (names, start number, bib) survives a reload (`rowEdits.js`); an open edit stays open when the racer gets
+  a server id and takes over the numbers the server assigned.
+- Verified: frontend suite, eslint, style rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite
+  in CI only. Offline audit findings fixed. Not tried in a real browser with the network off.
+- Next: owner tries it on the test instance. Still open: a row edit the server refused stays visible offline until
+  the next online load; the category after an offline change of birth year updates only after sync.
+- Blocked / decisions needed: none.
+
+## 2026-12-18 — Offline removal of a racer (TK-03)
+- Done (sync protocol change approved by the owner): an offline removal hides the racer at once and
+  after a reload; the queued DELETE keeps order with the racer's addition, times and exclusion; nothing with a
+  temporary id is sent while its addition is in flight or parked; a 404 on DELETE counts as done; an addition the
+  server rejected is dropped together with its removal. Dropping an addition no longer drops other racers' times
+  from the same batch. A racer added again is never deleted by the removal of the first addition, even when its reply
+  was lost (`sent_at` on queue items, replayed replies). "Uložit vše" splits off offline racers. Backend: removing a
+  row no longer changes the revision of rows whose start number did not change.
+- Verified: failure-path tests (`offline/entryRemoval.test.js`), five offline audits, frontend suite, eslint, style
+  rules, build on a Mac; `harness/verify.sh` cannot run there, backend suite in CI only. Not tried in a real browser with DevTools offline.
+- Next: owner tries it on the test instance. Open points were fixed on 2026-12-19, see above.
+- Blocked / decisions needed: none.
+
+## 2026-12-18 — Compact start list for laptops (TK-01)
+- Done: owner-approved design (variant A): title, search, category filter, menus Listina and Tisk on one line;
+  28 px rows on laptops (`pointer: fine`, ≥ 1280 px), touch devices keep 44 px targets. Odebrat moved into the
+  inline edit row, the flag legend became tooltips. New kit component `Menu`. Saving and offline code unchanged.
+  Added the missing `verified` record of ADM-06; without it the harness CI job failed and blocked the test deploy.
+- Verified: frontend suite, eslint, prettier, style rules and build on a Mac without Docker; the backend suite
+  ran only in CI. Screen checked in a browser with invented data at 1512×858 (18 racers visible), 1280, 1024, 744 and 600 px.
+  code-reviewer, offline-auditor and design-reviewer findings fixed.
+- Found by the offline audit, older than this change, not fixed: an offline single-row delete stays on screen
+  (`localEdits.js` has no DELETE branch), a queued DELETE is neither ordered after the create of the same temp id nor
+  idempotent (`entryTargets.js`), an offline row edit is missing from the local snapshot after a reload, and an edit of
+  an offline-added racer closes when its id is remapped. The first two touch the sync protocol: ask the owner.
+- `harness/verify.sh` does not run on macOS (bash 3.2 has no `mapfile`); its frontend steps were run by hand.
+- Next: owner tries it on the test instance, then PR dev → main.
+- Blocked / decisions needed: none.
+
 ## 2026-12-14 — Bulk e-mail to contacts (ADM-06, step 3)
 - Done: /admin/mails: compose, mandatory test send of the same text, confirm, history.
   Recipients: single contacts, built-in and custom groups (`fuj_jmlp_contact_group`), mail-only contacts (kind
@@ -25,10 +65,11 @@ Template:
   Table `fuj_jmlp_mail` (owner approved), services mailer.py + bulk_mail.py. The test instance only does dry runs.
   Mailbox info@jmlp.cz (Forpsi) works; SPF, DKIM and DMARC pass for a mail sent from its webmail.
 - Verified: backend and frontend suites; screen checked in a browser with mocked data (desktop, 390 and 360 px).
-  code-reviewer findings fixed (overlapping groups, subject folding, uncertain results). The app has not sent
-  a real mail yet.
+  code-reviewer findings fixed (overlapping groups, subject folding, uncertain results).
 - SMTP_* and MAIL_FROM are passed through docker-compose.server.yml (owner approved).
-- Next: a real test send from production by the owner, then set ADM-06 to passing.
+- On production since PR #33. The owner confirmed a real test mail from production and that info@jmlp.cz is
+  forwarded to them (set at Forpsi). ADM-06 is passing.
+- Next: nothing open for ADM-06.
 - Blocked / decisions needed: none.
 
 ## 2026-12-13 — Owner-approved hotfixes on production (harness rules)

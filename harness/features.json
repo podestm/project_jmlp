@@ -323,8 +323,12 @@
         "frontend/src/components/admin/Mails/"
       ],
       "e2e": [],
-      "status": "todo",
-      "notes": "Steps 1 (contacts in DB) and 2 (admin CRUD, /admin/contacts) done 2026-12-13. Step 3 (/admin/mails) built 2026-12-14; the test instance runs it as a dry run. Stays todo until a real test mail leaves production: the SMTP variables (backend/smtp.example) must be set on the server and passed through in docker-compose.server.yml."
+      "status": "passing",
+      "notes": "Steps 1 (contacts in DB) and 2 (admin CRUD, /admin/contacts) done 2026-12-13. Step 3 (/admin/mails) on production since 2026-12-14 (PR #33); the owner confirmed a real test mail sent from production. The test instance runs it as a dry run.",
+      "verified": {
+        "at": "2026-12-14",
+        "by": "CI run 49255490889 on 5305d81 (frontend and backend suites green); real test mail from production confirmed by the owner"
+      }
     },
     {
       "id": "TK-01",

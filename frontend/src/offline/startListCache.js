@@ -1,7 +1,12 @@
 import { timekeeperDb } from './db.js';
-import { getQueuedEntryIds, getQueuedExcludedEntryIds } from './entryTargets.js';
+import {
+  getQueuedDeletedEntryIds,
+  getQueuedExcludedEntryIds,
+  getQueuedTimeEntryIds,
+} from './entryTargets.js';
 import { computeTimeSum } from './localEdits.js';
 import { getLocalTempEntries } from './offlineEntries.js';
+import { withQueuedRowEdits } from './rowEdits.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -24,10 +29,19 @@ export const buildCacheKey = (endpoint, params = null) => {
   return `${endpoint}${suffix}`;
 };
 
+const START_LIST_ENDPOINT = /^\/api\/timekeeper\/races\/\d+\/start-list$/;
+
+/** Startovka bez závodníků, jejichž odebrání ve frontě čeká - server je zatím vrací. */
+const withoutQueuedDeletions = async (endpoint, rows) => {
+  if (!START_LIST_ENDPOINT.test(endpoint) || !Array.isArray(rows)) return rows;
+  const deletedIds = await getQueuedDeletedEntryIds();
+  return deletedIds.size ? rows.filter((row) => !deletedIds.has(Number(row?.id))) : rows;
+};
+
 export const readCachedResponse = async (endpoint, params = null) => {
   const key = buildCacheKey(endpoint, params);
   const row = await timekeeperDb.cache.get(key);
-  return row ? row.data : null;
+  return row ? withoutQueuedDeletions(endpoint, row.data) : null;
 };
 
 const persistRaceSnapshot = async (data) => {
@@ -71,8 +85,9 @@ const persistStartListSnapshot = async (raceId, data) => {
  * opravdu čeká: čekající čas nevrací lokální vyřazení a naopak, jinak by
  * starý lokální stav přepsal čerstvou změnu z jiného zařízení.
  */
-const overlayUnsyncedEdits = async (rows) => {
-  const queuedIds = await getQueuedEntryIds();
+const overlayUnsyncedEdits = async (serverRows) => {
+  const rows = await withQueuedRowEdits(serverRows);
+  const queuedIds = await getQueuedTimeEntryIds();
   const queuedExcludedIds = await getQueuedExcludedEntryIds();
   if (!queuedIds.size && !queuedExcludedIds.size) return rows;
 
@@ -166,7 +181,10 @@ export const cacheGetResponse = async (endpoint, params = null, data = null) => 
   const raceId = parseRaceIdFromStartListEndpoint(endpoint);
   const stored =
     raceId != null && Array.isArray(data)
-      ? await withLocalTempEntries(raceId, await overlayUnsyncedEdits(data))
+      ? await withLocalTempEntries(
+          raceId,
+          await overlayUnsyncedEdits(await withoutQueuedDeletions(endpoint, data)),
+        )
       : data;
 
   await timekeeperDb.cache.put({

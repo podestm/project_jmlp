@@ -1,15 +1,32 @@
 import { isNetworkError, isOnline, markUnreachable, onBackOnline } from './connectivity.js';
 import { timekeeperDb } from './db.js';
-import { mutationKeys } from './entryTargets.js';
-import { applySyncedRevisions } from './localEdits.js';
-import { createTempIdOf, remapTempEntry } from './offlineEntries.js';
 import {
+  deletedEntryId,
+  getHeldMutationKeys,
+  getQueuedDeletedEntryIds,
+  hasOtherAdditionOfRacer,
+  isRemovalInFlight,
+  mutationKeys,
+} from './entryTargets.js';
+import { applySyncedRevisions } from './localEdits.js';
+import {
+  createTempIdOf,
+  getTempEntryMap,
+  hasTimes,
+  isServerRowInUse,
+  remapTempEntry,
+  removeLocalEntry,
+} from './offlineEntries.js';
+import {
+  dropQueuedRemovalOf,
+  dropWritesOfTempEntry,
   getQueueCandidates,
   MAX_RETRIES,
   notifyQueueChanged,
   recoverStaleProcessing,
   reviveNetworkFailures,
   saveConflict,
+  settleCreatesOfRemoved,
   supersedeParkedOpsFor,
 } from './syncQueue.js';
 
@@ -44,6 +61,64 @@ const extractStatusCode = (error) => {
   return match ? Number(match[1]) : null;
 };
 
+const isServerRowRemoval = (row) => deletedEntryId(row.method, row.endpoint) > 0;
+const isCreate = (row) => createTempIdOf(row.method, row.endpoint, row.payload) != null;
+
+/** Hláška z backendu (routers/timekeeper/start_list.py), hlídá ji jeho test. */
+export const ENTRY_NOT_FOUND = 'Záznam na startovní listině nenalezen';
+
+/**
+ * Odešle položku. Odebrání závodníka, který už na serveru není (odebralo ho
+ * jiné zařízení, nebo se cestou ztratila odpověď), je splněné, ne konflikt.
+ * Dočasné id server nezná nikdy, tam 404 nic neříká. Text se porovnává, aby
+ * se za odebrání nevydávala 404 od proxy během nasazení.
+ */
+const send = async (row, executor) => {
+  try {
+    return await executor(row);
+  } catch (error) {
+    const isGone = extractStatusCode(error) === 404 && error.detail === ENTRY_NOT_FOUND;
+    if (isGone && isServerRowRemoval(row)) return null;
+    throw error;
+  }
+};
+
+/**
+ * Server přijal offline přidaného závodníka: dočasné id všude nahradit
+ * serverovým, ať navazující zápisy (časy, vyřazení) jdou na něj.
+ *
+ * Když obsluha svoje přidání mezitím odebrala, smí odebrání smazat jen řádek,
+ * který tu je jen kvůli němu. Ne řádek, který na startovce byl už předtím
+ * (`merged_existing`), ani závodníka přidaného znovu nebo už měřeného.
+ *
+ * Zopakovaná odpověď (`idempotency_replayed`) znamená, že řádek vznikl už
+ * dřív a první odpověď se ztratila: další přidání téhož závodníka se s ním
+ * mezitím mohlo spojit.
+ */
+const settleAcceptedCreate = async (tempId, row, response) => {
+  const serverId = Number(response.entry.id);
+  const isReplay = Boolean(response.idempotency_replayed);
+  const isRemoved = (await getQueuedDeletedEntryIds()).has(tempId);
+  if (isRemoved) {
+    const isRowNeeded =
+      response.merged_existing ||
+      hasTimes(response.entry) ||
+      (await isServerRowInUse(tempId, serverId)) ||
+      (isReplay && (await hasOtherAdditionOfRacer(row)));
+    if (isRowNeeded) {
+      await dropWritesOfTempEntry(tempId);
+      return;
+    }
+  }
+  // Startovka ukazovala závodníka dvakrát (řádek serveru a dočasný). Odebrání
+  // toho prvního ho nesmí smazat celého. Když je dočasné id už přemapované,
+  // odebrání vzniklo až potom a platí.
+  const isFirstAnswer = (await getTempEntryMap())[String(tempId)] == null;
+  const wasDuplicate = isFirstAnswer && (response.merged_existing || isReplay);
+  if (!isRemoved && wasDuplicate) await dropQueuedRemovalOf(serverId);
+  await remapTempEntry(tempId, response.entry, { isReplay });
+};
+
 /**
  * Přehraje frontu.
  *
@@ -53,7 +128,8 @@ const extractStatusCode = (error) => {
  * dorazila první a starší přehrávka by ji přepsala zpátky.
  *
  * "Tentýž řádek" se posuzuje podle mutationKeys: časy drží pořadí mezi
- * sebou, vyřazení ze startky taky, ale navzájem se nezdržují.
+ * sebou, vyřazení ze startky taky, ale navzájem se nezdržují. Přidání
+ * závodníka navíc nesmí předběhnout žádné starší odebrání (isRemovalInFlight, isRemovalWaiting).
  */
 export const processSyncQueue = async (executor) => {
   if (syncInProgress) return;
@@ -67,13 +143,18 @@ export const processSyncQueue = async (executor) => {
     // Zápisy, které dřív (před rozlišením výpadku spojení) spálily pokusy
     // jen o nedostupný server, se vrací do fronty.
     const revived = await reviveNetworkFailures();
+    await settleCreatesOfRemoved();
     const candidates = await getQueueCandidates();
     let changed = recovered + revived > 0;
 
-    const blockedKeys = new Set();
+    const blockedKeys = await getHeldMutationKeys();
     const keysOf = (row) => mutationKeys(row.method, row.endpoint, row.payload);
     const isBlocked = (row) => keysOf(row).some((key) => blockedKeys.has(key));
-    const block = (row) => keysOf(row).forEach((key) => blockedKeys.add(key));
+    let isRemovalWaiting = await isRemovalInFlight();
+    const block = (row) => {
+      keysOf(row).forEach((key) => blockedKeys.add(key));
+      if (isServerRowRemoval(row)) isRemovalWaiting = true;
+    };
 
     for (const { row: listedRow, ready } of candidates) {
       // Čerstvě z databáze: přidání offline závodníka odeslané o kus dřív
@@ -81,7 +162,18 @@ export const processSyncQueue = async (executor) => {
       // (offlineEntries.remapTempEntry) - poslat i orazítkovat revizí se musí
       // už ta přepsaná podoba.
       const row = (await timekeeperDb.syncQueue.get(listedRow.id)) || listedRow;
-      if (isBlocked(row) || isBlocked(listedRow)) continue;
+      // Během průchodu ho mohlo zahodit vyřešení jiné položky nebo jiná karta.
+      if (row.status !== 'pending' && row.status !== 'failed') {
+        const isParkedCreate = isCreate(row) && ['conflict', 'dead'].includes(row.status);
+        if (row.status === 'processing' || isParkedCreate) block(row);
+        continue;
+      }
+      if (isBlocked(row) || isBlocked(listedRow) || (isRemovalWaiting && isCreate(row))) {
+        // Zastavené „Uložit vše“ drží i ostatní závodníky, které nese: jejich
+        // novější čas by ho předběhl a ono by ho pak přepsalo zpátky.
+        block(row);
+        continue;
+      }
 
       if (!ready) {
         block(row);
@@ -97,10 +189,18 @@ export const processSyncQueue = async (executor) => {
         continue;
       }
 
-      await timekeeperDb.syncQueue.update(row.id, { status: 'processing', updated_at: nowIso() });
+      await timekeeperDb.syncQueue.update(row.id, {
+        status: 'processing',
+        updated_at: nowIso(),
+        sent_at: nowIso(),
+      });
 
       try {
-        const response = await executor(row);
+        const response = await send(row, executor);
+        // Teprve pak je přidání hotové: po pádu karty mezi tím se pošle znovu
+        // (klíč idempotence) a dočasné id nezůstane viset bez řádku.
+        const tempId = createTempIdOf(row.method, row.endpoint, row.payload);
+        if (tempId != null && response?.entry) await settleAcceptedCreate(tempId, row, response);
         await timekeeperDb.syncQueue.update(row.id, {
           status: 'done',
           updated_at: nowIso(),
@@ -108,12 +208,9 @@ export const processSyncQueue = async (executor) => {
           next_retry_at: null,
         });
         await applySyncedRevisions(row, response);
-        // Offline přidaný závodník je na serveru - dočasné id všude nahradit
-        // serverovým, ať navazující zápisy (časy, vyřazení) jdou na něj.
-        const tempId = createTempIdOf(row.method, row.endpoint, row.payload);
-        if (tempId != null && response?.entry) {
-          await remapTempEntry(tempId, response.entry);
-        }
+        // Obrazovka si ho mohla mezitím znovu načíst ze serveru.
+        const deletedId = deletedEntryId(row.method, row.endpoint);
+        if (deletedId != null) await removeLocalEntry(deletedId);
         await supersedeParkedOpsFor(row.method, row.endpoint, row.payload, row.created_at);
         changed = true;
       } catch (error) {
@@ -157,6 +254,7 @@ export const processSyncQueue = async (executor) => {
             last_error: error?.message || 'Conflict detected',
             next_retry_at: null,
           });
+          await settleCreatesOfRemoved();
           block(row);
           changed = true;
           continue;

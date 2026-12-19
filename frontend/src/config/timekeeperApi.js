@@ -9,8 +9,13 @@ import {
   hasUnsyncedMutationFor,
   supersedeParkedOpsFor,
 } from '../offline/syncQueue.js';
-import { processSyncQueue, startSyncLoop } from '../offline/sync.js';
-import { resolveTempIdsStored } from '../offline/offlineEntries.js';
+import { ENTRY_NOT_FOUND, processSyncQueue, startSyncLoop } from '../offline/sync.js';
+import {
+  createTempIdOf,
+  isTempEntryId,
+  rememberMapping,
+  resolveTempIdsStored,
+} from '../offline/offlineEntries.js';
 import {
   isNetworkError,
   isOnline,
@@ -150,9 +155,19 @@ const TimekeeperAPIOnline = {
     timekeeperFetch('DELETE', endpoint, null, null, meta.headers || {}, opts(meta)),
 };
 
-const queueMutationWithLocalApply = async (method, endpoint, data = null, opId = null) => {
-  await applyLocalMutation(method, endpoint, data);
-  const item = await enqueueMutation(method, endpoint, data, opId);
+const queueMutationWithLocalApply = async (
+  method,
+  endpoint,
+  data = null,
+  opId = null,
+  { wasSent = false } = {},
+) => {
+  // Odebrání napřed do fronty: kdyby karta spadla mezi tím, závodník by
+  // z obrazovky zmizel, ale na serveru by zůstal.
+  const isRemoval = method === 'DELETE';
+  const localEntry = isRemoval ? undefined : await applyLocalMutation(method, endpoint, data);
+  const item = await enqueueMutation(method, endpoint, data, opId, { wasSent });
+  if (isRemoval) await applyLocalMutation(method, endpoint, data);
   // op_id / queue_id are returned so a caller can follow this exact mutation to
   // 'done' or 'dead' instead of guessing which queue row was its own - the
   // timing inbox uses them to decide when a confirmed time is really written.
@@ -161,8 +176,31 @@ const queueMutationWithLocalApply = async (method, endpoint, data = null, opId =
     offline: true,
     op_id: item.op_id,
     queue_id: item.id,
+    // Řádek po úpravě, jak ho zařízení zná (dres a barva se dopočítají).
+    ...(localEntry ? { localEntry } : {}),
     message: 'Změna byla uložena lokálně a čeká na synchronizaci.',
   };
+};
+
+/**
+ * Zopakovaná odpověď na přidání nese řádek, jaký byl při založení. Čas, který
+ * na něj mezitím zapsalo jiné zařízení, by čas z dočasného řádku tiše přepsal,
+ * proto se před přemapováním načte, jak vypadá teď.
+ */
+const withCurrentEntry = async (response) => {
+  try {
+    const entry = await TimekeeperAPIOnline.get(
+      `/api/timekeeper/start-list/${response.entry.id}`,
+      {},
+      { background: true },
+    );
+    return { ...response, entry };
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    if (error.detail === ENTRY_NOT_FOUND) return response;
+    // 404 od proxy při nasazení není odmítnuté přidání: zkusí se znovu.
+    throw new Error('Aktuální podobu řádku se nepodařilo načíst');
+  }
 };
 
 /**
@@ -185,7 +223,11 @@ const syncExecutor = async (item) => {
   // frontu přepisuje, tohle je pojistka pro zápis, který vznikl mezitím.
   const { endpoint, payload } = await resolveTempIdsStored(item.endpoint, item.payload);
 
-  if (method === 'POST') return TimekeeperAPIOnline.post(endpoint, payload || {}, meta);
+  if (method === 'POST') {
+    const response = await TimekeeperAPIOnline.post(endpoint, payload || {}, meta);
+    const isCreate = createTempIdOf(method, endpoint, payload) != null;
+    return isCreate && response?.idempotency_replayed ? withCurrentEntry(response) : response;
+  }
   if (method === 'PUT') return TimekeeperAPIOnline.put(endpoint, payload || {}, meta);
   if (method === 'DELETE') return TimekeeperAPIOnline.delete(endpoint, meta);
   return null;
@@ -201,7 +243,7 @@ const syncExecutor = async (item) => {
 export const startTimekeeperSync = () => startSyncLoop(syncExecutor);
 
 // POST/PUT/DELETE share the same online-try / offline-queue decision.
-const mutate = async (method, rawEndpoint, rawData) => {
+const mutateOne = async (method, rawEndpoint, rawData) => {
   const opId = generateOpId();
   // Obrazovka může ještě držet dočasné id závodníka, kterého fronta mezitím
   // na serveru založila - zápis musí jít na serverové id.
@@ -245,6 +287,10 @@ const mutate = async (method, rawEndpoint, rawData) => {
     // entry. Left alone, a later "Force" in the Sync Center would replay that
     // older payload straight over the value just written.
     await supersedeParkedOpsFor(method, endpoint, data);
+    // I přímo přijaté přidání se pamatuje: odebrání staršího přidání téhož
+    // závodníka podle toho pozná, že řádek už patří tomuhle (sync.js).
+    const tempId = createTempIdOf(method, endpoint, data);
+    if (tempId != null && result?.entry?.id) await rememberMapping(tempId, result.entry.id);
     return result;
   } catch (error) {
     const status = extractStatusFromError(error);
@@ -256,10 +302,43 @@ const mutate = async (method, rawEndpoint, rawData) => {
     // came back after the write had actually landed, the replay de-duplicates
     // instead of applying twice.
     if (isNetworkError(error) || isRetriableServerError(status)) {
-      return queueMutationWithLocalApply(method, endpoint, data, opId);
+      return queueMutationWithLocalApply(method, endpoint, data, opId, { wasSent: true });
     }
     throw error;
   }
+};
+
+/**
+ * Zápis z obrazovky. „Uložit vše“ se závodníkem, kterého server ještě nezná,
+ * se rozdělí: jeho čas musí počkat na jeho přidání, časy ostatních ne.
+ *
+ * Časy ostatních jdou první - když je server odmítne (409), nevznikne nic a
+ * obsluha dostane tutéž chybu jako u nerozdělené dávky.
+ */
+const mutate = async (method, rawEndpoint, rawData) => {
+  if (!Array.isArray(rawData?.entries)) return mutateOne(method, rawEndpoint, rawData);
+
+  const { endpoint, payload } = await resolveTempIdsStored(rawEndpoint, rawData);
+  const isTemp = (entry) => isTempEntryId(entry?.entry_id);
+  const tempEntries = payload.entries.filter(isTemp);
+  if (!tempEntries.length) return mutateOne(method, endpoint, payload);
+
+  const serverEntries = payload.entries.filter((entry) => !isTemp(entry));
+  const result = serverEntries.length
+    ? await mutateOne(method, endpoint, { ...payload, entries: serverEntries })
+    : null;
+  let queued = null;
+  for (const entry of tempEntries) {
+    // Server mohl závodníka přijmout, zatímco se ukládaly časy ostatních.
+    const single = await resolveTempIdsStored(endpoint, { ...payload, entries: [entry] });
+    queued = await queueMutationWithLocalApply(method, endpoint, single.payload);
+  }
+  processSyncQueue(syncExecutor).catch(() => {});
+  if (!result || result.queued) return result ?? queued;
+  return {
+    ...result,
+    message: `${result.message}, ${tempEntries.length} čeká na odeslání přidaného závodníka`,
+  };
 };
 
 export const TimekeeperAPI = {

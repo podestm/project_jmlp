@@ -6,7 +6,8 @@ import styles from './StartListTable.module.css';
 const COLUMNS = [
   { label: 'Poř.' },
   { label: 'Dres' },
-  { label: 'Závodník a oddíl' },
+  { label: 'Závodník' },
+  { label: 'Oddíl' },
   { label: 'Ročník' },
   { label: 'Kolo 1', align: 'end' },
   { label: 'Kolo 2', align: 'end' },
@@ -24,21 +25,14 @@ const plural = (count) =>
  */
 export default function StartListTable({
   list,
+  groups,
   categoryPreview,
   onEdit,
   onDelete,
   onToggleExcluded,
 }) {
-  const {
-    groupedByCategory,
-    editingId,
-    editForm,
-    updateEditField,
-    editError,
-    editBibNumber,
-    saveEditing,
-    cancelEditing,
-  } = list;
+  const { editingId, editForm, updateEditField, editError, editBib, saveEditing, cancelEditing } =
+    list;
 
   return (
     <TableScroll label="Startovní listina po kategoriích">
@@ -52,7 +46,7 @@ export default function StartListTable({
             ))}
           </tr>
         </thead>
-        {groupedByCategory.map((group) => (
+        {groups.map((group) => (
           <tbody key={group.key}>
             <tr className={styles.group}>
               <th scope="colgroup" colSpan={COLUMNS.length}>
@@ -77,17 +71,17 @@ export default function StartListTable({
                   editForm={editForm}
                   updateEditField={updateEditField}
                   error={editError}
-                  bibNumber={editBibNumber(entry)}
+                  bib={editBib(entry)}
                   categoryPreview={categoryPreview}
                   onSave={saveEditing}
                   onCancel={cancelEditing}
+                  onRemove={() => onDelete(entry.id, `${entry.racer_surname} ${entry.racer_name}`)}
                 />
               ) : (
                 <StartListRow
                   key={entry.id}
                   entry={entry}
                   onEdit={onEdit}
-                  onDelete={onDelete}
                   onToggleExcluded={onToggleExcluded}
                 />
               ),

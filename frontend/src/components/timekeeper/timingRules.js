@@ -4,6 +4,8 @@
 // nedala testovat bez vykreslení celé tabulky, přestože je to obyčejná
 // aritmetika a porovnávání.
 
+import { renameKey } from '../../offline/offlineEntries.js';
+
 /**
  * Čas z pole nebo ze serveru na číslo. Nula („0“, „0.0“, „0.00“) i záporný čas
  * je prázdné pole, ne naměřený čas - jinak by se nula sčítala do celkového času a řádek
@@ -70,6 +72,63 @@ export const isSameDraft = (a, b) => {
     x.dns === y.dns &&
     x.dsq === y.dsq
   );
+};
+
+/** Hodnoty polí řádku podle startovky. */
+export const draftOfEntry = (entry) => ({
+  time1: entry.time1 != null ? String(entry.time1) : '',
+  time2: entry.time2 != null ? String(entry.time2) : '',
+  dnf: Boolean(entry.dnf),
+  dns: Boolean(entry.dns),
+  dsq: Boolean(entry.dsq),
+});
+
+const isUnsaved = (edited, original, entryId) =>
+  entryId in edited && !isSameDraft(edited[entryId], original[entryId]);
+
+/**
+ * Pole zadávání časů poté, co offline přidaný závodník dostal serverové id.
+ *
+ * Uložená hodnota je vždycky ta ze spojeného řádku. Čas, který obsluha ještě
+ * neuložila, se nezahazuje: přednost má ten z dočasného řádku, pak ten z řádku
+ * serveru.
+ *
+ * @param {object} edited hodnoty polí podle id řádku
+ * @param {object} original naposledy uložené hodnoty podle id řádku
+ * @param {object} detail viz ENTRY_REMAPPED_EVENT
+ */
+export const remapTimeDrafts = (edited, original, { tempId, serverId, entry }) => {
+  if (serverId == null || !(tempId in edited)) {
+    return {
+      edited: renameKey(edited, tempId, serverId),
+      original: renameKey(original, tempId, serverId),
+    };
+  }
+  const saved = draftOfEntry(entry);
+  const unsavedId = [tempId, serverId].find((id) => isUnsaved(edited, original, id));
+  return {
+    edited: {
+      ...renameKey(edited, tempId, null),
+      [serverId]: unsavedId == null ? saved : edited[unsavedId],
+    },
+    original: { ...renameKey(original, tempId, null), [serverId]: saved },
+  };
+};
+
+/**
+ * Pole poté, co server přijal čas vynucený z konfliktu: ukážou ho, pokud v nich
+ * obsluha nemá rozepsaný jiný.
+ * @param {object} timesById id řádku -> přijaté časy a příznaky
+ */
+export const applyForcedTimes = (edited, original, timesById) => {
+  const next = { edited: { ...edited }, original: { ...original } };
+  for (const [entryId, times] of Object.entries(timesById)) {
+    if (!(entryId in edited)) continue;
+    const saved = draftOfEntry({ ...original[entryId], ...times });
+    if (!isUnsaved(edited, original, entryId)) next.edited[entryId] = saved;
+    next.original[entryId] = saved;
+  }
+  return next;
 };
 
 /**

@@ -134,7 +134,9 @@ describe('Listina - Vyřadit / Vrátit', () => {
     renderListina();
     const dvorakova = await rowOf('Dvořáková Bára');
 
-    await userEvent.click(within(dvorakova).getByRole('button', { name: 'Vyřadit' }));
+    await userEvent.click(
+      within(dvorakova).getByRole('button', { name: 'Vyřadit Dvořáková Bára' }),
+    );
 
     // Zápis odchází asynchronně po kliknutí – pod zátěží celé sady ho nestačí čekat synchronně.
     await waitFor(() => expect(putCalls()).toHaveLength(1));
@@ -146,11 +148,12 @@ describe('Listina - Vyřadit / Vrátit', () => {
 
     const marked = await rowOnceMarked('Dvořáková Bára', true);
     expect(within(marked).getByText('vyřazen')).toBeInTheDocument();
-    expect(within(marked).getByRole('button', { name: 'Vrátit' })).toBeInTheDocument();
+    expect(
+      within(marked).getByRole('button', { name: 'Vrátit Dvořáková Bára' }),
+    ).toBeInTheDocument();
 
     // Na startovce zůstala jedna, vyřazená se hlásí zvlášť.
-    expect(screen.getByText('Závodníků:').textContent).toBe('Závodníků: 1(vyřazeno: 1)');
-    expect(screen.getByText('(vyřazeno: 1)')).toBeInTheDocument();
+    expect(screen.getByText(/^Závodníků:/).textContent).toBe('Závodníků: 1 · vyřazeno: 1');
     expect(screen.getByText('vyřazeno: 1')).toBeInTheDocument();
   });
 
@@ -160,14 +163,16 @@ describe('Listina - Vyřadit / Vrátit', () => {
     const dvorakova = await rowOf('Dvořáková Bára');
     expect(dvorakova).toHaveAttribute('data-state', 'muted');
 
-    await userEvent.click(within(dvorakova).getByRole('button', { name: 'Vrátit' }));
+    await userEvent.click(within(dvorakova).getByRole('button', { name: 'Vrátit Dvořáková Bára' }));
 
     expect(JSON.parse(putCalls()[0][1].body)).toEqual({ excluded: false });
     const restored = await rowOnceMarked('Dvořáková Bára', false);
     // Čas naměřený před vyřazením je pořád tam.
     expect(within(restored).getAllByText('31.50').length).toBeGreaterThan(0);
-    expect(within(restored).getByRole('button', { name: 'Vyřadit' })).toBeInTheDocument();
-    expect(screen.queryByText('(vyřazeno: 1)')).not.toBeInTheDocument();
+    expect(
+      within(restored).getByRole('button', { name: 'Vyřadit Dvořáková Bára' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/vyřazeno: 1/)).not.toBeInTheDocument();
   });
 
   it('bez signálu se vyřazení uloží do fronty a platí hned i v zařízení', async () => {
@@ -175,7 +180,9 @@ describe('Listina - Vyřadit / Vrátit', () => {
     const dvorakova = await rowOf('Dvořáková Bára');
     setOnline(false);
 
-    await userEvent.click(within(dvorakova).getByRole('button', { name: 'Vyřadit' }));
+    await userEvent.click(
+      within(dvorakova).getByRole('button', { name: 'Vyřadit Dvořáková Bára' }),
+    );
 
     expect(putCalls()).toHaveLength(0);
     expect(await screen.findByText(/čeká na synchronizaci/)).toBeInTheDocument();

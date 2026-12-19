@@ -17,12 +17,19 @@
   padding-block-start: 27px;
 }
 
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ms-space-3);
+  padding-block-end: var(--ms-space-3);
+}
+
 .category {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px var(--ms-space-3);
-  padding-block-end: var(--ms-space-3);
   font-size: var(--ms-fs-md);
 }
 
@@ -35,6 +42,12 @@
 }
 
 @media (max-width: 1279.98px) {
+  /* Tabulka se tu posouvá do strany – Odebrat musí být vidět bez posunu. */
+  .footer {
+    justify-content: flex-start;
+    gap: var(--ms-space-6);
+  }
+
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
