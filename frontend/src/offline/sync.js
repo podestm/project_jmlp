@@ -8,7 +8,7 @@ import {
   isRemovalInFlight,
   mutationKeys,
 } from './entryTargets.js';
-import { applySyncedRevisions } from './localEdits.js';
+import { applySyncedRevisions, settleRowEdit } from './localEdits.js';
 import {
   createTempIdOf,
   getTempEntryMap,
@@ -184,6 +184,7 @@ export const processSyncQueue = async (executor) => {
         // Mutaci nikdy tiše nezahazujeme - zaparkuje se, aby ji UI ukázalo
         // a rozhodčí ji mohl poslat znovu z Centra synchronizace.
         await timekeeperDb.syncQueue.update(row.id, { status: 'dead', updated_at: nowIso() });
+        await settleRowEdit(row);
         block(row);
         changed = true;
         continue;
@@ -208,6 +209,7 @@ export const processSyncQueue = async (executor) => {
           next_retry_at: null,
         });
         await applySyncedRevisions(row, response);
+        await settleRowEdit(row, response ?? {});
         // Obrazovka si ho mohla mezitím znovu načíst ze serveru.
         const deletedId = deletedEntryId(row.method, row.endpoint);
         if (deletedId != null) await removeLocalEntry(deletedId);
@@ -255,6 +257,7 @@ export const processSyncQueue = async (executor) => {
             next_retry_at: null,
           });
           await settleCreatesOfRemoved();
+          await settleRowEdit(row);
           block(row);
           changed = true;
           continue;
@@ -268,6 +271,7 @@ export const processSyncQueue = async (executor) => {
           last_error: error?.message || 'Sync failed',
           next_retry_at: new Date(Date.now() + calculateBackoffMs(retryCount)).toISOString(),
         });
+        if (retryCount >= MAX_RETRIES) await settleRowEdit(row);
         block(row);
         changed = true;
       }

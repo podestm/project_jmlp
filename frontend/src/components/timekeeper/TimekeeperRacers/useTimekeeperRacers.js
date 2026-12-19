@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TimekeeperAPI } from '../../../config/timekeeperApi.js';
 import { compareRaceNumberCodes, normalizeRaceNumberCode } from '../../../utils/raceNumbers.js';
 import { storeSelectedRaceId } from '../frame/selectedRace.js';
+import { useSettledRowEdits } from '../useSettledRowEdits.js';
 import {
   OFFLINE_QUEUED_TEXT,
   editFormOf,
@@ -116,6 +117,12 @@ export const useTimekeeperRacers = (selectedRaceId) => {
       .then(setRegistry)
       .catch(() => setRegistry([]));
   }, []);
+
+  const setSortedStartList = useCallback(
+    (update) => setStartList((prev) => sortStartListEntries(update(prev))),
+    [],
+  );
+  useSettledRowEdits(setSortedStartList);
 
   // Offline přidaný závodník dostal od serveru skutečné id (nebo byl
   // v Sync centru zahozen) – přepsat ho i tady.

@@ -6,6 +6,7 @@ import {
   removeLocalEntry,
   resolveTempIdsStored,
 } from './offlineEntries.js';
+import { settleRowEdit } from './localEdits.js';
 import {
   deletedEntryId,
   excludedEntryId,
@@ -15,6 +16,7 @@ import {
   mutationKeys,
   stripSupersededRevisions,
 } from './entryTargets.js';
+import { editedRowId } from './rowEdits.js';
 
 export const MAX_RETRIES = 8;
 // Požadavek, který visí v 'processing' déle, osiřel po obnovení stránky nebo
@@ -127,8 +129,8 @@ const closeConflictsOf = async (queueItemId, action) => {
  * Bez toho by pozdější „Vynutit" v Centru synchronizace přehrálo starou dávku
  * rovnou přes hodnotu, která už je zapsaná.
  *
- * Překonává se jen stejný druh zápisu (mutationKeys): vyřazení ze startky
- * neruší zaparkovaný čas téhož závodníka a zápis času neruší vyřazení.
+ * Překonává se jen stejný druh zápisu: čas, vyřazení ze startky a oprava řádku
+ * téhož závodníka se navzájem neruší.
  * Odebrání závodníka ruší oba druhy, ale jen zápisy, které patří celé jemu -
  * zaparkované „Uložit vše“ nese i časy ostatních.
  *
@@ -149,6 +151,10 @@ export const supersedeParkedOpsFor = async (method, endpoint, payload, createdBe
   const superseded = parked.filter((row) => {
     const rowKeys = mutationKeys(row.method, row.endpoint, row.payload);
     const isTarget = (key) => targetKeys.has(key);
+    // Čas a oprava řádku se nenahrazují: odmítnutá oprava jména nebo dresu by
+    // po uložení času zmizela, aniž by o ní obsluha rozhodla.
+    const isRowEdit = editedRowId(row.method, row.endpoint) != null;
+    if (!isRemoval && isRowEdit !== (editedRowId(method, endpoint) != null)) return false;
     // Dva časy téhož závodníka: zmizet smí až rozhodnutím obsluhy, tedy když
     // vynutí novější z nich - starší by ho pak jinak přepsal zpátky.
     if (!isRemoval && isCompetingTime(row) && !isCompetingTime({ payload })) return false;
@@ -340,6 +346,12 @@ export const countUnsyncedQueueItems = async () =>
 export const getRecentQueueItems = async (limit = 100) =>
   timekeeperDb.syncQueue.orderBy('created_at').reverse().limit(limit).toArray();
 
+/** Úprava poslaná znovu je ve startovce zase vidět, zahozená ne. */
+const settleRowEditOf = async (queueItemId) => {
+  const item = await timekeeperDb.syncQueue.get(queueItemId);
+  if (item) await settleRowEdit(item);
+};
+
 /**
  * Ruční „Zkusit znovu" z Centra synchronizace.
  *
@@ -356,6 +368,7 @@ export const retryQueueItem = async (queueItemId) => {
     last_error: null,
     updated_at: nowIso(),
   });
+  await settleRowEditOf(queueItemId);
   notifyQueueChanged();
 };
 
@@ -460,6 +473,7 @@ export const resolveConflict = async (conflictId, action = 'drop') => {
       const tempId = item ? createTempIdOf(item.method, item.endpoint, item.payload) : null;
       if (tempId != null) await dropWritesOfTempEntry(tempId);
     }
+    await settleRowEditOf(queueItemId);
   }
 
   await timekeeperDb.conflicts.update(conflictId, {

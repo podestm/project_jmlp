@@ -6,6 +6,7 @@ import { clearTimingDrafts } from '../../../offline/timingDrafts.js';
 import { useSyncStatus } from '../../../offline/useSyncStatus.js';
 import { normalizeRaceNumberCode } from '../../../utils/raceNumbers.js';
 import { storeSelectedRaceId } from '../frame/selectedRace.js';
+import { useSettledRowEdits } from '../useSettledRowEdits.js';
 import {
   OFFLINE_QUEUED_TEXT,
   activeEntries,
@@ -76,6 +77,8 @@ export const useStartList = (selectedRaceId, { confirm, setMessage }) => {
       storeSelectedRaceId(selectedRaceId);
     }
   }, [selectedRaceId]);
+
+  useSettledRowEdits(setStartList);
 
   // Offline přidaný závodník: dostal serverové id (nebo byl zahozen), případně
   // ho právě přidala obrazovka Závodníci v jiné záložce.

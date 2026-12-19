@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROW_EDIT_SETTLED_EVENT } from '../../../offline/localEdits.js';
 import { ENTRY_REMAPPED_EVENT } from '../../../offline/offlineEntries.js';
 
 const api = { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), deleteOnline: vi.fn() };
@@ -202,6 +203,22 @@ describe('startovní listina', () => {
         }),
       );
       expect(await screen.findByText('Velká Ema')).toBeInTheDocument();
+    });
+
+    it('returns a row to the server values when its offline edit is refused', async () => {
+      rows = [racer({ id: 1, start_number: 1, racer_surname: 'Opravená' })];
+      renderScreen();
+      await screen.findByText('Opravená Ema');
+
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent(ROW_EDIT_SETTLED_EVENT, {
+            detail: { entryId: 1, changes: { racer_surname: 'Malá' } },
+          }),
+        );
+      });
+
+      expect(screen.getByText('Malá Ema')).toBeInTheDocument();
     });
 
     it('drops the filter when the list is generated again', async () => {
