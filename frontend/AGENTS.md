@@ -59,7 +59,8 @@ colours or a new visual direction.
   dependencies (Tailwind, react-bootstrap, CDN fonts). The baseline `scripts/style-baseline.json` is empty and
   must stay empty.
 - **Accessibility**: icon buttons have `aria-label`, state is never colour alone, touch targets ≥ 44 px (the only
-  exception: 28 px start-list rows on laptops, `pointer: fine`, owner's request for 16–20 racers on a 14" screen), dialog
+  exceptions, both for `pointer: fine` only and at the owner's request: 28 px start-list rows on laptops
+  (16–20 racers on a 14" screen) and the 28 px selects of the SLČR race preview table), dialog
   focus on the safe option (`data-autofocus`) or Cancel (`data-cancel`).
 
 ## Timekeeper screens

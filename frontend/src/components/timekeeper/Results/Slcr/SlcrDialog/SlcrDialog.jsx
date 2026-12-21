@@ -16,10 +16,6 @@ const stepState = (done, current) => {
 const sendBlocker = (slcr, hasResults, unsynced) => {
   if (!hasResults) return 'Závod zatím nemá žádné výsledky.';
   if (unsynced) return `Nejdřív odešlete frontu – neodeslaných změn: ${unsynced}.`;
-  if (slcr.missingRaces) {
-    const step = slcr.summary.changes ? 'založte všechny závody' : 'vyberte závody';
-    return `Odeslat výsledky: nejdřív v kroku 2 ${step}.`;
-  }
   if (!slcr.eventId) return 'Vyberte akci v kroku 1.';
   return null;
 };
@@ -43,7 +39,7 @@ const planNote = (slcr) => {
 /**
  * Evidence SLČR u závodu jako tři kroky v širokém dialogu: 1 akce
  * a disciplína, 2 náhled a založení závodů po kategoriích, 3 odeslání
- * výsledků. Od 1024 px jsou kroky 1 a 3 vlevo a náhled vpravo na celou výšku
+ * a zveřejnění výsledků. Od 1024 px jsou kroky 1 a 3 vlevo a náhled vpravo na celou výšku
  * (tabulka se posouvá ve svém rámečku), pod 1024 px jdou kroky pod sebou.
  * Hlavní (plná) je vždy jen akce aktuálního kroku; Enter nic neodesílá.
  */
@@ -142,32 +138,18 @@ export default function SlcrDialog({ race, raceId, hasResults, unsynced = 0, onC
           className={styles.results}
         >
           {blocker && <p className={styles.note}>{blocker}</p>}
-          <div className={styles.actions}>
-            <Tooltip text="Kategorie jedna po druhé">
-              <Button
-                size="sm"
-                variant={step === 3 ? 'primary' : 'outline'}
-                icon="upload"
-                busy={busy === 'all'}
-                disabled={!slcr.canPublishAll}
-                onClick={slcr.publishAll}
-              >
-                Odeslat a zveřejnit vše
-              </Button>
-            </Tooltip>
-            <Tooltip text="V evidenci zůstanou nezveřejněné">
-              <Button
-                size="sm"
-                variant="outline"
-                icon="upload"
-                busy={busy === 'results'}
-                disabled={!slcr.canSend}
-                onClick={slcr.sendResults}
-              >
-                {slcr.sent ? 'Odeslat výsledky znovu' : 'Odeslat výsledky'}
-              </Button>
-            </Tooltip>
-          </div>
+          <Tooltip text="Kategorie jedna po druhé">
+            <Button
+              size="sm"
+              variant={step === 3 && !slcr.sent ? 'primary' : 'outline'}
+              icon="upload"
+              busy={busy === 'all'}
+              disabled={!slcr.canPublishAll}
+              onClick={slcr.publishAll}
+            >
+              Odeslat a zveřejnit vše
+            </Button>
+          </Tooltip>
           {slcr.progress && (
             <p className={styles.note} role="status">
               {`Posílá se ${slcr.progress.done + 1} z ${slcr.progress.total}: ${slcr.progress.name}`}

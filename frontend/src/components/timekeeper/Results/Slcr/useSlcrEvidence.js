@@ -14,8 +14,6 @@ import {
   publishAllError,
   publishAllMessage,
   readSlcrChoice,
-  sendConfirm,
-  sentMessage,
   slcrErrorText,
   splitPublishable,
   storeSlcrChoice,
@@ -127,12 +125,6 @@ export function useSlcrEvidence({ raceId, hasResults, unsynced = 0, confirm }) {
   };
   const selectedEventName = () =>
     plan?.event?.name || events?.find((event) => String(event.id) === eventId)?.name;
-  const sendResults = async () => {
-    const eventName = selectedEventName();
-    if (!(await confirm(sendConfirm(eventName, dryRun)))) return;
-    await sendResultsNow();
-  };
-
   const createRacesNow = () =>
     run('races', async () => {
       const data = await TimekeeperAPI.postOnline(
@@ -141,17 +133,6 @@ export function useSlcrEvidence({ raceId, hasResults, unsynced = 0, confirm }) {
       );
       setPlan({ event: data.event, races: data.races, items: data.items });
       setMessage({ type: 'success', text: createdMessage(data) });
-    });
-
-  const sendResultsNow = () =>
-    run('results', async () => {
-      const data = await TimekeeperAPI.postOnline(
-        `/api/timekeeper/races/${raceId}/slcr/results`,
-        body(),
-      );
-      storeSlcrChoice(raceId, { eventId, discipline });
-      setSent(true);
-      setMessage({ type: 'success', text: sentMessage(data) });
     });
 
   // Kategorie po jedné, každá stejnou cestou jako tlačítko u výsledků.
@@ -179,6 +160,7 @@ export function useSlcrEvidence({ raceId, hasResults, unsynced = 0, confirm }) {
         type: skipped.length ? 'warning' : 'success',
         text: publishAllMessage({ total: todo.length, skipped, dryRun }),
       });
+      setSent(true);
     });
 
   const dryRun = Boolean(status?.dry_run);
@@ -193,7 +175,6 @@ export function useSlcrEvidence({ raceId, hasResults, unsynced = 0, confirm }) {
   const canCreate = configured && Boolean(plan) && summary.changes > 0 && summary.manual && idle;
   // Neodeslané změny server nezná - do evidence by šly staré výsledky.
   const sendable = configured && Boolean(eventId) && hasResults && !unsynced && idle;
-  const canSend = sendable && !missingRaces;
   // Kategorie bez závodu se při hromadném zveřejnění jen vynechají.
   const canPublishAll = sendable;
 
@@ -222,10 +203,8 @@ export function useSlcrEvidence({ raceId, hasResults, unsynced = 0, confirm }) {
     step,
     canPreview,
     canCreate,
-    canSend,
     loadPlan: () => loadPlan(),
     createRaces,
-    sendResults,
     setLink,
     publishAll,
     canPublishAll,

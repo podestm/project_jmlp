@@ -54,7 +54,6 @@ export const planRow = (item) => {
   return {
     id: item.category_id,
     name: item.name,
-    codex: String(item.input?.codex ?? item.category_id),
     sex: manual ? SEX_LABELS[manual.sex] || manual.sex : '',
     years: [...new Set(years)].join('–'),
     slcrName: item.slcr_name && item.slcr_name !== item.name ? item.slcr_name : '',
@@ -113,19 +112,6 @@ export const createConfirm = (plan, summary) => ({
 });
 
 const dryRunNote = (dryRun) => (dryRun ? ` ${DRY_RUN_TEXT}.` : '');
-
-export const sendConfirm = (eventName, dryRun) => ({
-  title: 'Odeslat výsledky do evidence SLČR?',
-  message: `Výsledky všech kategorií se pošlou do akce „${eventName || 'vybraná akce'}“. V evidenci zůstanou nezveřejněné – zveřejňují se až tam.${dryRunNote(dryRun)}`,
-  confirmLabel: 'Odeslat výsledky',
-});
-
-export const sentMessage = (data) => {
-  const note = data?.unfinished
-    ? ` ${data.unfinished} startujících bez času a bez příznaku se neposlalo.`
-    : '';
-  return `Výsledky jsou v evidenci (zatím nezveřejněné – zveřejňuje se v evidenci).${note}`;
-};
 
 /*
  * Výsledky po kategoriích (backend GET/POST .../slcr/categories): každá

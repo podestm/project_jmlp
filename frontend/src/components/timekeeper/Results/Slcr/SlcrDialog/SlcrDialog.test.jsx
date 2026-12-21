@@ -57,7 +57,7 @@ describe('SlcrDialog', () => {
     expect(screen.getByRole('region', { name: 'Krok 1: Akce v evidenci' })).toHaveTextContent(
       'Teď',
     );
-    expect(screen.getByRole('button', { name: 'Odeslat výsledky' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Odeslat a zveřejnit vše' })).toBeDisabled();
     expect(screen.getByText('Vyberte akci v kroku 1.')).toBeInTheDocument();
 
     await user.selectOptions(select, '501');
@@ -72,7 +72,6 @@ describe('SlcrDialog', () => {
       'href',
       'https://x/501',
     );
-    expect(screen.getByText(/nejdřív v kroku 2 založte/)).toBeInTheDocument();
 
     api.postOnline.mockResolvedValueOnce({
       event: PLAN.event,
@@ -84,7 +83,7 @@ describe('SlcrDialog', () => {
     // Zápis do evidence se nejdřív potvrdí.
     await user.click(await screen.findByRole('button', { name: 'Založit závody' }));
     expect(await screen.findByText('Hotovo: založeno 1 závodů.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Odeslat výsledky' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odeslat a zveřejnit vše' })).toBeEnabled();
   });
 
   it('bez nastavení na serveru vysvětlí, co chybí, a nic nepustí', async () => {

@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-21 — SLČR dialog: one publish button, dense preview
+- Done: owner asked to drop the confusing second button („Odeslat výsledky“, upload without publishing;
+  its endpoint stays, unused by the UI) with its tests, the „Kodex“ column (it showed our category id) and
+  to make the preview dense for mouse users. „Založit závody“ filled 11 codexes live with results unchanged.
+- Verified: `verify.sh fast` (frontend only); the dense layout was not seen rendered.
+- Next: check the table after deploy; first creation of brand new races on an empty event.
+- Blocked / decisions needed: none.
+
 ## 2026-12-21 — SLČR: choosing evidence races by hand and publishing all categories
 - Done: the preview lets each category pick an existing evidence race (kept in the browser per event, sent
   with every request, no DB change); same-named races ask to choose instead of creating another; „Odeslat a
