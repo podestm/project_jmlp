@@ -7,6 +7,7 @@ import RaceDetail from './RaceDetail.jsx';
 const RACE = {
   id: 7,
   race_nr: 'JMLP2026-01',
+  season_order: 4,
   datum: '2026-10-03',
   registration: true,
   closed: false,
@@ -101,7 +102,7 @@ describe('RaceDetail', () => {
 
     renderDetail();
 
-    expect(await screen.findByText('1. závod sezóny')).toBeInTheDocument();
+    expect(await screen.findByText('4. závod sezóny')).toBeInTheDocument();
     expect(screen.queryByText(/JMLP2026-01/)).toBeNull();
   });
 

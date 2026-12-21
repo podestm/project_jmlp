@@ -2,7 +2,7 @@
 import { raceMethod, raceOrder } from '../../../utils/races.js';
 import { fixEncoding } from '../../../utils/text.js';
 
-/** „1. závod sezóny“, bez čísla závodu prázdné. Samotný kód závodu web neukazuje. */
+/** „1. závod sezóny“, bez známého pořadí prázdné. Samotný kód závodu web neukazuje. */
 export const raceEyebrow = (race) => {
   const order = raceOrder(race);
   return order ? `${order}. závod sezóny` : '';

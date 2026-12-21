@@ -41,8 +41,8 @@ describe('races', () => {
     expect(raceMethod({ race_method_id: 1 }).key).toBe('snow');
     expect(raceMethod({ race_method_id: 2 }).key).toBe('dry');
     expect(raceSeasonId({ race_nr: 'JMLP2026-03' })).toBe(2026);
-    expect(raceOrder({ race_nr: 'JMLP2026-03' })).toBe(3);
-    expect(raceOrder({ race_nr: null })).toBeNull();
+    expect(raceOrder({ race_nr: 'JMLP2026-06', season_order: 4 })).toBe(4);
+    expect(raceOrder({ race_nr: 'JMLP2026-06' })).toBeNull();
   });
 
   it('množná čísla', () => {

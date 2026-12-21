@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..utils import category_display_sql
+from .seasons import SEASON_ORDER_COLUMN
 
 
 def encode_json(payload: dict | None) -> bytes | None:
@@ -25,9 +26,10 @@ def encode_json(payload: dict | None) -> bytes | None:
 def build_live_payload(db: Session) -> dict | None:
     """Sestaví výsledky běžícího závodu; None, když žádný neběží."""
     live = db.execute(
-        text("""
+        text(f"""
         SELECT r.id, r.race_nr, r.datum, r.race_method_id,
-               CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name
+               CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name,
+               {SEASON_ORDER_COLUMN}
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         WHERE r.is_live = 1 AND r.published = 1
@@ -98,6 +100,7 @@ def build_live_payload(db: Session) -> dict | None:
     return {
         "race_id": live.id,
         "race_nr": live.race_nr,
+        "season_order": live.season_order,
         "race_date": live.datum.isoformat() if live.datum else None,
         "areal_name": live.areal_name,
         "race_method_id": live.race_method_id,

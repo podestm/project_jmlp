@@ -22,6 +22,7 @@ const entry = (id, surname, time1, time2, extra = {}) => ({
 const LIVE = {
   race_id: 133,
   race_nr: 'JMLP2026-02',
+  season_order: 2,
   race_date: '2026-10-10',
   areal_name: 'Brno - Kraví hora',
   race_method_id: 2,
@@ -62,6 +63,8 @@ describe('Live', () => {
       await screen.findByRole('heading', { level: 1, name: 'Brno - Kraví hora' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Neoficiální výsledky.')).toBeInTheDocument();
+    expect(screen.getByText(/2\. závod sezóny · /)).toBeInTheDocument();
+    expect(screen.queryByText(/JMLP2026-02/)).toBeNull();
     expect(
       await screen.findByRole('button', { name: 'Předžačky (3)', pressed: true }),
     ).toBeInTheDocument();

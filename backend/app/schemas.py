@@ -355,6 +355,7 @@ class Race(BaseModel):
     organizer_name: str | None = None
     race_method_id: int
     season_id: int
+    season_order: int | None = None  # pořadí v sezóně podle data, jen veřejné endpointy
     registrations_count: int | None = None
     is_live: bool = False
     is_final: bool = False
