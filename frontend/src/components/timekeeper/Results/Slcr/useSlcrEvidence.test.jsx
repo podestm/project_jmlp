@@ -186,4 +186,74 @@ describe('useSlcrEvidence', () => {
     expect(confirmNo.mock.calls[1][0].title).toBe('Odeslat výsledky do evidence SLČR?');
     expect(api.postOnline).not.toHaveBeenCalled();
   });
+
+  it('remembers a chosen race per event and sends it', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    act(() => result.current.setEventId('501'));
+    await act(() => result.current.loadPlan());
+    await act(() => result.current.setLink(1, '900'));
+    expect(api.getOnline).toHaveBeenLastCalledWith('/api/timekeeper/races/7/slcr/plan', {
+      event_id: '501',
+      discipline: 26,
+      link: '1:900',
+    });
+    // Stejný závod vybraný jinde se té první kategorii vezme.
+    await act(() => result.current.setLink(2, '900'));
+    expect(JSON.parse(localStorage.getItem('slcr_event_7')).links).toEqual({ 501: { 2: 900 } });
+  });
+
+  const CATEGORIES = {
+    event: EVENT,
+    categories: [
+      { category_id: 1, name: 'Předžáci', ready: true, slcr_race_id: 900, slcr_state: null },
+      { category_id: 2, name: 'Žáci', ready: true, slcr_race_id: 901, slcr_state: 'Published' },
+      { category_id: 3, name: 'Myšáci', ready: false, slcr_race_id: 902, slcr_state: null },
+    ],
+  };
+  const withCategories = () => {
+    const base = routeGet();
+    api.getOnline.mockImplementation((url) =>
+      url.endsWith('/slcr/categories') ? Promise.resolve(CATEGORIES) : base(url),
+    );
+  };
+
+  it('publishes every ready category one by one and lists the skipped', async () => {
+    withCategories();
+    api.postOnline.mockResolvedValue({});
+    const { result } = setup();
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    act(() => result.current.setEventId('501'));
+    await act(() => result.current.publishAll());
+    expect(api.postOnline.mock.calls.map(([url]) => url)).toEqual([
+      '/api/timekeeper/races/7/slcr/categories/1/publish',
+      '/api/timekeeper/races/7/slcr/categories/2/publish',
+    ]);
+    expect(result.current.message).toEqual({
+      type: 'warning',
+      text: 'Zveřejněno kategorií: 2. Vynechá se: Myšáci (chybí časy).',
+    });
+  });
+
+  it('stops publishing all at the first error', async () => {
+    withCategories();
+    api.postOnline.mockRejectedValue({ detail: 'Evidence neodpovídá' });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    act(() => result.current.setEventId('501'));
+    await act(() => result.current.publishAll());
+    expect(api.postOnline).toHaveBeenCalledTimes(1);
+    expect(result.current.message.text).toBe(
+      'Zveřejněno 0 z 2. Kategorie Předžáci: Evidence neodpovídá – ověřte její stav. ' +
+        'Vynechá se: Myšáci (chybí časy).',
+    );
+  });
+
+  it('sends nothing while changes wait in the sync queue', async () => {
+    const { result } = setup({ unsynced: 2 });
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    act(() => result.current.setEventId('501'));
+    expect(result.current.canPublishAll).toBe(false);
+    expect(result.current.canSend).toBe(false);
+  });
 });

@@ -78,4 +78,29 @@ pat='\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
 hits="$(git grep --untracked -nE "$pat" -- '*.md' '.claude/' 'harness/' '.mcp.json' '.playwright/*.json' ':!.claude/skills/security/' | grep -vE '127\.0\.0\.1|0\.0\.0\.0|[^0-9.]1\.0\.0' || true)"
 if [ -n "$hits" ]; then bad "IP addresses in agent docs/config:"; echo "$hits" | head; else ok "no server IP addresses in docs and agent config"; fi
 
+# 6. Stop hook: blocks an unverified tree once, stays quiet for the same tree, blocks again after a change.
+python3 - <<'EOF' || fail=1
+import json, shutil, subprocess, sys, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / ".claude/hooks").mkdir(parents=True)
+    (root / "harness/lib").mkdir(parents=True)
+    shutil.copy(".claude/hooks/stop_verify.py", root / ".claude/hooks/stop_verify.py")
+    fingerprint = root / "harness/lib/fingerprint.sh"
+    def tree(value):
+        fingerprint.write_text(f"#!/bin/sh\necho {value}\n"); fingerprint.chmod(0o755)
+    def blocked():
+        p = subprocess.run([sys.executable, str(root / ".claude/hooks/stop_verify.py"), "stop"],
+                           input=json.dumps({"session_id": "t"}), capture_output=True, text=True)
+        return '"block"' in p.stdout
+    state = root / ".harness/state"; state.mkdir(parents=True)
+    (state / "session-t.start").write_text("a")
+    tree("b"); first, again = blocked(), blocked()
+    tree("c"); changed = blocked()
+good = first and not again and changed
+print(f"{'ok  ' if good else 'FAIL'} stop hook: once per unverified tree")
+sys.exit(0 if good else 1)
+EOF
+
 [ $fail = 0 ] && echo "harness self-test: PASS" || { echo "harness self-test: FAIL"; exit 1; }

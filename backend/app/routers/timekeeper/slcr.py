@@ -20,7 +20,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -38,11 +38,32 @@ router = APIRouter(tags=["timekeeper-slcr"])
 class RacesRequest(BaseModel):
     event_id: int
     discipline: int = slcr_evidence.DEFAULT_DISCIPLINE
+    # Ruční výběr závodu v náhledu: {id kategorie: id závodu v evidenci}.
+    links: dict[int, int] = Field(default_factory=dict)
 
 
 class ResultsRequest(BaseModel):
     event_id: int
     discipline: int = slcr_evidence.DEFAULT_DISCIPLINE
+    links: dict[int, int] = Field(default_factory=dict)
+
+
+def _check_links(links: dict[int, int]) -> dict[int, int]:
+    if len(set(links.values())) != len(links):
+        raise HTTPException(
+            status_code=409, detail="Jeden závod v evidenci je vybraný u dvou kategorií."
+        )
+    return links
+
+
+def _query_links(link: str = Query(default="")) -> dict[int, int]:
+    """Ruční výběr v adrese: „kategorie:závod,kategorie:závod“."""
+    try:
+        pairs = [part.split(":") for part in link.split(",") if part]
+        links = {int(category_id): int(race_id) for category_id, race_id in pairs}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Neplatný výběr závodů") from exc
+    return _check_links(links)
 
 
 def _fail(exc: slcr_evidence.SlcrError) -> HTTPException:
@@ -106,7 +127,11 @@ def _start_time(db: Session, race_id: int) -> str | None:
 
 
 def _plan(
-    db: Session, race: models.Race, event: dict[str, Any], discipline: int
+    db: Session,
+    race: models.Race,
+    event: dict[str, Any],
+    discipline: int,
+    links: dict[int, int],
 ) -> list[dict[str, Any]]:
     if not race.datum:
         raise HTTPException(status_code=400, detail="Závod nemá datum")
@@ -116,7 +141,24 @@ def _plan(
         race.datum,
         start_time=_start_time(db, race.id),
         discipline=discipline,
+        links=links,
     )
+
+
+def _race_name(race: dict[str, Any]) -> str | None:
+    return race.get("name") or (race.get("category") or {}).get("name")
+
+
+def _race_options(event: dict[str, Any]) -> list[dict[str, Any]]:
+    """Závody akce k ručnímu výběru."""
+    return [
+        {
+            "id": race["id"],
+            "name": _race_name(race),
+            "codex": str(race.get("codex") or "").strip(),
+        }
+        for race in event.get("races") or []
+    ]
 
 
 def _event_info(event: dict[str, Any]) -> dict[str, Any]:
@@ -176,6 +218,7 @@ def slcr_plan(
     race_id: int,
     event_id: int = Query(...),
     discipline: int = Query(default=slcr_evidence.DEFAULT_DISCIPLINE),
+    links: dict[int, int] = Depends(_query_links),
     current_admin: models.AdminUser = Depends(auth.get_current_admin),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -186,7 +229,11 @@ def slcr_plan(
         event = slcr_evidence.fetch_event(event_id)
     except slcr_evidence.SlcrError as exc:
         raise _fail(exc) from exc
-    return {"event": _event_info(event), "items": _plan(db, race, event, discipline)}
+    return {
+        "event": _event_info(event),
+        "races": _race_options(event),
+        "items": _plan(db, race, event, discipline, links),
+    }
 
 
 @router.post("/races/{race_id}/slcr/races")
@@ -198,6 +245,7 @@ def slcr_create_races(
 ) -> dict[str, Any]:
     """Založí v akci chybějící závody a doplní kodex tam, kde chybí."""
     _check_discipline(payload.discipline)
+    links = _check_links(payload.links)
     race = _race_or_404(db, race_id)
     try:
         event = slcr_evidence.fetch_event(payload.event_id)
@@ -208,7 +256,7 @@ def slcr_create_races(
                 "na vlastní kategorie a zkus to znovu.",
             )
         existing = event.get("races") or []
-        plan = _plan(db, race, event, payload.discipline)
+        plan = _plan(db, race, event, payload.discipline, links)
         changes = [item for item in plan if item["action"] in ("create", "codex")]
         if changes:
             slcr_evidence.update_races(payload.event_id, slcr_evidence.build_inputs(existing, plan))
@@ -219,7 +267,8 @@ def slcr_create_races(
         "event": _event_info(event),
         "created": sum(1 for item in changes if item["action"] == "create"),
         "codex_filled": sum(1 for item in changes if item["action"] == "codex"),
-        "items": _plan(db, race, event, payload.discipline),
+        "races": _race_options(event),
+        "items": _plan(db, race, event, payload.discipline, links),
     }
 
 
@@ -233,16 +282,18 @@ def slcr_send_results(
     """Pošle výsledky závodu do akce (FIS XML Dataset, české číslo závodníka)."""
     _check_discipline(payload.discipline)
     fis_code = slcr_evidence.FIS_CODE_BY_DISCIPLINE.get(payload.discipline, "")
+    links = _check_links(payload.links)
     race = _race_or_404(db, race_id)
     layout = slcr_evidence.RESULT_LAYOUTS.get(fis_code, slcr_evidence.DEFAULT_LAYOUT)
     try:
         races = slcr_evidence.fetch_event(payload.event_id).get("races") or []
         items = _readiness(db, race)
-        codexes = _evidence_codexes(items, races)
+        codexes = _evidence_codexes(items, races, links)
         for item in items:
-            matched = _find_category_race(item, items, races)
-            if matched is not None:
-                _require_unique_codex(races, matched["id"], codexes[item["category_id"]])
+            matched = _find_category_race(item, items, races, links)
+            codex = codexes.get(item["category_id"], str(item["category_id"]))
+            # Kategorie bez závodu jde v souboru pod svým id - to nesmí mít žádný závod akce.
+            _require_unique_codex(races, matched["id"] if matched else None, codex)
         content, unfinished, _ = build_fis_dataset(db, race_id, fis_code, codexes=codexes)
         response = slcr_evidence.upload_results(payload.event_id, content, layout)
     except slcr_evidence.SlcrError as exc:
@@ -274,11 +325,14 @@ def _readiness(db: Session, race: models.Race) -> list[dict[str, Any]]:
 
 
 def _find_category_race(
-    item: dict[str, Any], items: list[dict[str, Any]], races: list[dict[str, Any]]
+    item: dict[str, Any],
+    items: list[dict[str, Any]],
+    races: list[dict[str, Any]],
+    links: dict[int, int],
 ) -> dict[str, Any] | None:
     others = [other["category_id"] for other in items if other is not item]
     category = {"id": item["category_id"], "name": item["name"]}
-    return slcr_evidence.match_race(races, category, others)
+    return slcr_evidence.match_race(races, category, others, links)
 
 
 def _xml_codex(codex: Any, category_id: int) -> str:
@@ -287,10 +341,12 @@ def _xml_codex(codex: Any, category_id: int) -> str:
     return str(category_id) if not text or slcr_evidence.same_codex(text, category_id) else text
 
 
-def _evidence_codexes(items: list[dict[str, Any]], races: list[dict[str, Any]]) -> dict[int, str]:
+def _evidence_codexes(
+    items: list[dict[str, Any]], races: list[dict[str, Any]], links: dict[int, int]
+) -> dict[int, str]:
     codexes = {}
     for item in items:
-        race = _find_category_race(item, items, races)
+        race = _find_category_race(item, items, races, links)
         if race is not None:
             codexes[item["category_id"]] = _xml_codex(race.get("codex"), item["category_id"])
     return codexes
@@ -320,7 +376,9 @@ def _fill_codex(event_id: int, slcr_race_id: int, category_id: int) -> str:
     return codex
 
 
-def _require_unique_codex(races: list[dict[str, Any]], slcr_race_id: int, codex: str) -> None:
+def _require_unique_codex(
+    races: list[dict[str, Any]], slcr_race_id: int | None, codex: str
+) -> None:
     """Import páruje podle kodexu v celé akci: dvojník by mohl výsledky dostat místo nás."""
     if any(
         other["id"] != slcr_race_id and slcr_evidence.same_codex_value(other.get("codex"), codex)
@@ -338,6 +396,7 @@ def _category_state(item: dict[str, Any], race: dict[str, Any] | None) -> dict[s
     return {
         **item,
         "slcr_race_id": race_id,
+        "slcr_race_name": _race_name(race) if race else None,
         "slcr_state": slcr_evidence.result_state(race),
         "published_at": published.isoformat(timespec="seconds") if published else None,
     }
@@ -347,6 +406,7 @@ def _category_state(item: dict[str, Any], race: dict[str, Any] | None) -> dict[s
 def slcr_categories(
     race_id: int,
     event_id: int = Query(...),
+    links: dict[int, int] = Depends(_query_links),
     current_admin: models.AdminUser = Depends(auth.get_current_admin),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -362,7 +422,7 @@ def slcr_categories(
         "event": _event_info(event),
         "dry_run": slcr_evidence.dry_run(),
         "categories": [
-            _category_state(item, _find_category_race(item, items, races)) for item in items
+            _category_state(item, _find_category_race(item, items, races, links)) for item in items
         ],
     }
 
@@ -386,6 +446,7 @@ def slcr_publish_category(
     """Pošle výsledky jedné kategorie do jejího závodu v akci a zveřejní je.
     Už zveřejněné se opraví (zrušit zveřejnění → nahrát → zveřejnit)."""
     _check_discipline(payload.discipline)
+    links = _check_links(payload.links)
     race = _race_or_404(db, race_id)
     items = _readiness(db, race)
     item = next((cat for cat in items if cat["category_id"] == category_id), None)
@@ -401,12 +462,12 @@ def slcr_publish_category(
     try:
         event = slcr_evidence.fetch_event(payload.event_id)
         races = event.get("races") or []
-        slcr_race = _find_category_race(item, items, races)
+        slcr_race = _find_category_race(item, items, races, links)
         if slcr_race is None:
             raise HTTPException(
                 status_code=409,
                 detail=f"Kategorie {item['name']} nemá v akci „{event.get('name')}“ svůj závod. "
-                "Založte ho v Evidenci SLČR (krok 2 – Založit závody).",
+                "V Evidenci SLČR (krok 2) ho vyberte nebo použijte Založit závody.",
             )
         corrected = slcr_evidence.result_state(slcr_race) == "Published"
         codex = _xml_codex(slcr_race.get("codex"), category_id)

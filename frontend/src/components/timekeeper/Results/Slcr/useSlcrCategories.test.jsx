@@ -122,4 +122,23 @@ describe('useSlcrCategories', () => {
     expect(result.current.message).toMatchObject({ categoryId: '1', type: 'danger' });
     expect(result.current.busyId).toBeNull();
   });
+
+  it('sends the chosen races', async () => {
+    localStorage.setItem(
+      'slcr_event_7',
+      JSON.stringify({ eventId: 501, discipline: 18, links: { 501: { 1: 900 } } }),
+    );
+    api.postOnline.mockResolvedValue({ category: DATA.categories[0] });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    expect(api.getOnline).toHaveBeenCalledWith('/api/timekeeper/races/7/slcr/categories', {
+      event_id: '501',
+      link: '1:900',
+    });
+    await act(() => result.current.publish(1, 'Předžáci'));
+    expect(api.postOnline).toHaveBeenCalledWith(
+      '/api/timekeeper/races/7/slcr/categories/1/publish',
+      { event_id: 501, discipline: 18, links: { 1: 900 } },
+    );
+  });
 });

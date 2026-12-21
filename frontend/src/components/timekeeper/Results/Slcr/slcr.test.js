@@ -16,6 +16,9 @@ import {
   sentMessage,
   slcrErrorText,
   storeSlcrChoice,
+  publishAllConfirm,
+  raceOptions,
+  splitPublishable,
 } from './slcr.js';
 
 describe('slcr', () => {
@@ -77,6 +80,7 @@ describe('slcr', () => {
       total: 3,
       toCreate: 1,
       toCodex: 1,
+      toChoose: 0,
       kept: 1,
       skipped: 0,
       changes: 2,
@@ -154,5 +158,35 @@ describe('slcr', () => {
     expect(ask.title).toBe('Opravit výsledky kategorie Žáci v SLČR?');
     expect(ask.message).toContain('„JMLP Hlubočky“');
     expect(ask.message).toContain('nahradí');
+  });
+});
+
+describe('publishing all categories', () => {
+  const item = (name, id, extra) => ({ name, ready: true, slcr_race_id: id, ...extra });
+
+  it('skips categories that share one evidence race', () => {
+    const { todo, skipped } = splitPublishable([item('A', 1), item('B', 1), item('C', 2)]);
+    expect(todo.map((c) => c.name)).toEqual(['C']);
+    expect(skipped).toHaveLength(2);
+  });
+
+  it('treats replacing published results as destructive and names other targets', () => {
+    const ask = publishAllConfirm({
+      eventName: 'Akce',
+      todo: [item('A', 1, { slcr_state: 'Published', slcr_race_name: 'Závod X' })],
+      skipped: [],
+    });
+    expect(ask.danger).toBe(true);
+    expect(ask.message).toContain('A → Závod X');
+  });
+
+  it('does not offer a race carrying the codex of another category', () => {
+    const races = [
+      { id: 1, codex: '0009' },
+      { id: 2, codex: '8209' },
+      { id: 3, codex: '' },
+    ];
+    const items = [{ category_id: 8 }, { category_id: 9 }];
+    expect(raceOptions(races, 8, items).map((race) => race.id)).toEqual([2, 3]);
   });
 });

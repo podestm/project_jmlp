@@ -17,6 +17,16 @@ Template:
 
 ---
 
+## 2026-12-21 — SLČR: choosing evidence races by hand and publishing all categories
+- Done: the preview lets each category pick an existing evidence race (kept in the browser per event, sent
+  with every request, no DB change); same-named races ask to choose instead of creating another; „Odeslat a
+  zveřejnit vše“ publishes ready categories one by one and stops at the first error; the dialog sends nothing
+  while the sync queue is not empty.
+- Verified: frontend tests, ESLint, style rules, Ruff and the pure matching tests locally; endpoint tests
+  need Docker, so see CI on `dev`. Not tried against the live evidence.
+- Next: commit and PR after consent. A choice made on one device is not known on another one.
+- Blocked / decisions needed: none.
+
 ## 2026-12-21 — SLČR: creating races and filling codexes
 - Done: the race mutations use the live input types (bulk has no documents, type is required, default
   „Veřejný závod“); one category's codex is filled by a single-race update and read back; a foreign codex is

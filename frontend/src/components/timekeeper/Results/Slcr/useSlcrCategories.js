@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { TimekeeperAPI } from '../../../../config/timekeeperApi.js';
 import {
   DEFAULT_DISCIPLINE,
+  linkBody,
+  linkParams,
   publishConfirm,
   publishedMessage,
   readSlcrChoice,
@@ -29,6 +31,9 @@ export function useSlcrCategories({ raceId, isOnline, confirm, version = 0 }) {
 
   const eventId = choice.eventId ? String(choice.eventId) : '';
 
+  const links = choice.links?.[eventId];
+  const link = linkParams(links).link;
+
   const load = useCallback(async () => {
     if (!raceId || !eventId || !isOnline) return;
     setLoading(true);
@@ -37,6 +42,7 @@ export function useSlcrCategories({ raceId, isOnline, confirm, version = 0 }) {
       setData(
         await TimekeeperAPI.getOnline(`/api/timekeeper/races/${raceId}/slcr/categories`, {
           event_id: eventId,
+          ...(link && { link }),
         }),
       );
     } catch (err) {
@@ -44,7 +50,7 @@ export function useSlcrCategories({ raceId, isOnline, confirm, version = 0 }) {
     } finally {
       setLoading(false);
     }
-  }, [raceId, eventId, isOnline]);
+  }, [raceId, eventId, isOnline, link]);
 
   useEffect(() => {
     setData(null);
@@ -70,7 +76,11 @@ export function useSlcrCategories({ raceId, isOnline, confirm, version = 0 }) {
     try {
       const result = await TimekeeperAPI.postOnline(
         `/api/timekeeper/races/${raceId}/slcr/categories/${categoryId}/publish`,
-        { event_id: Number(eventId), discipline: Number(choice.discipline) || DEFAULT_DISCIPLINE },
+        {
+          event_id: Number(eventId),
+          discipline: Number(choice.discipline) || DEFAULT_DISCIPLINE,
+          ...linkBody(links),
+        },
       );
       setData(
         (prev) =>
