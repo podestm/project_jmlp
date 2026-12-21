@@ -7,6 +7,7 @@ import RaceDetail from './RaceDetail.jsx';
 const RACE = {
   id: 7,
   race_nr: 'JMLP2026-01',
+  season_order: 4,
   datum: '2026-10-03',
   registration: true,
   closed: false,
@@ -94,6 +95,15 @@ describe('RaceDetail', () => {
     expect(document.querySelector('meta[name="description"]').content).toBe(
       'Závod Jihomoravského lyžařského poháru v areálu Brno - Kohoutovice dne 3. 10. 2026, pořádá FreeSki Academy Brno. Propozice, přihlášky a výsledky.',
     );
+  });
+
+  it('shows the order in the season without the race code', async () => {
+    mockApi(RACE);
+
+    renderDetail();
+
+    expect(await screen.findByText('4. závod sezóny')).toBeInTheDocument();
+    expect(screen.queryByText(/JMLP2026-01/)).toBeNull();
   });
 
   it('pohlaví není předvyplněné a chyby jsou u polí', async () => {

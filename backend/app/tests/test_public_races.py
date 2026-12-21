@@ -9,6 +9,7 @@ určuje "aktuální sezóna", podle které se kalendář filtruje.
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
 from app import models
@@ -657,3 +658,37 @@ def test_live_prenos_ukazuje_prejmenovanou_kategorii(client, db):
 
     assert odpoved.status_code == 200, odpoved.text
     assert [k["category_name"] for k in odpoved.json()["categories"]] == ["Myšáci dívky"]
+
+
+def test_season_order_follows_the_date_not_the_race_number(client, db):
+    """Číslo se přiděluje při založení, pořadí na webu určuje datum."""
+    later = _zavod(db, race_nr="JMLP2026-01", datum=date(2027, 1, 31))
+    first = _zavod(db, race_nr="JMLP2026-02", datum=date(2027, 1, 17))
+    same_day = _zavod(db, race_nr="JMLP2026-03", datum=date(2027, 1, 31))
+    draft = _zavod(db, race_nr="JMLP2026-04", datum=date(2027, 1, 1))
+    db.execute(text("UPDATE fuj_jmlp_race SET published = 0 WHERE id = :id"), {"id": draft.id})
+    db.commit()
+
+    listed = {race["id"]: race["season_order"] for race in client.get("/races/").json()}
+
+    assert listed == {first.id: 1, later.id: 2, same_day.id: 3}
+    assert client.get(f"/races/{later.id}").json()["season_order"] == 2
+
+
+def test_season_order_is_counted_separately_for_each_season(client, db):
+    previous = _zavod(db, race_nr="JMLP2025-01", datum=date(2026, 1, 10), season_id=2025)
+    current = _zavod(db, race_nr="JMLP2026-01", datum=date(2026, 10, 3), season_id=2026)
+
+    listed = {race["id"]: race["season_order"] for race in client.get("/races/").json()}
+
+    assert listed == {previous.id: 1, current.id: 1}
+
+
+def test_live_results_carry_the_order_by_date(client, db):
+    _zavod(db, race_nr="JMLP2026-01", datum=date(2027, 1, 31))
+    _zavod(db, race_nr="JMLP2026-02", datum=date(2027, 1, 17), is_live=True)
+
+    response = client.get("/races/live")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["season_order"] == 1

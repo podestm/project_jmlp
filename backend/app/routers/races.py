@@ -85,7 +85,8 @@ def list_races(
                r.organizer_id, r.race_method_id, r.season_id,
                CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name,
                CONVERT(CONVERT(o.name USING binary) USING utf8mb4) as organizer_name,
-               {attachment_service.RACE_DOCUMENT_COLUMNS}
+               {attachment_service.RACE_DOCUMENT_COLUMNS},
+               {season_service.SEASON_ORDER_COLUMN}
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
@@ -135,6 +136,7 @@ def list_races(
             "organizer_name": row.organizer_name or "Neznámý organizátor",
             "race_method_id": row.race_method_id,
             "season_id": row.season_id,
+            "season_order": row.season_order,
         }
         races.append(race_data)
 
@@ -246,7 +248,8 @@ def get_race(race_id: int, db: Session = Depends(get_db)):
                r.organizer_id, r.race_method_id, r.season_id,
                CONVERT(CONVERT(a.name USING binary) USING utf8mb4) as areal_name,
                CONVERT(CONVERT(o.name USING binary) USING utf8mb4) as organizer_name,
-               {attachment_service.RACE_DOCUMENT_COLUMNS}
+               {attachment_service.RACE_DOCUMENT_COLUMNS},
+               {season_service.SEASON_ORDER_COLUMN}
         FROM fuj_jmlp_race r
         LEFT JOIN fuj_jmlp_areal a ON r.areal_id = a.id
         LEFT JOIN fuj_jmlp_club o ON r.organizer_id = o.id
@@ -276,6 +279,7 @@ def get_race(race_id: int, db: Session = Depends(get_db)):
         "organizer_name": result.organizer_name or "Neznámý organizátor",
         "race_method_id": result.race_method_id,
         "season_id": result.season_id,
+        "season_order": result.season_order,
     }
 
     return race_data

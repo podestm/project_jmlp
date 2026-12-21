@@ -1,5 +1,5 @@
 // Čisté funkce obrazovky Závody (texty řádků, souhrn nad seznamem).
-import { czechPlural, isPublished, raceOrder, seasonLabel } from '../../../utils/races.js';
+import { czechPlural, isPublished, seasonLabel } from '../../../utils/races.js';
 import { formatSeasonShort } from '../../../utils/season.js';
 
 export const registrationsWord = (count) =>
@@ -30,6 +30,6 @@ export const seasonMeta = (seasonFilter) =>
 
 /** „JMLP2026-01“ → „1. závod sezóny“ (null bez čísla). */
 export const orderLabel = (raceNr) => {
-  const order = raceOrder({ race_nr: raceNr });
-  return order ? `${order}. závod sezóny` : null;
+  const match = /-(\d+)$/.exec(raceNr ?? '');
+  return match ? `${Number(match[1])}. závod sezóny` : null;
 };
