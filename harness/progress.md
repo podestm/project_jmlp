@@ -19,7 +19,7 @@ Template:
 
 ## 2026-12-21 — registration change notice on a race page
 - Done: a race listed in `RaceDetail/registrationNotices.js` shows a notice instead of the closed-registration
-  panel (first: Čenkovice, id 137). Text from the owner, except the SLČR address without `www.` (the `www.`
+  panel (first: Čenkovice, id 137). After `closesAt` it no longer invites to register. Text from the owner, except the SLČR address without `www.` (the `www.`
   host does not resolve).
 - Verified: frontend tests, ESLint, style rules, build, rendered with a mock API; Ruff and backend tests
   need Docker (absent), so see CI. No reviewer agents (worker session).
