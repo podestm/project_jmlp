@@ -265,17 +265,78 @@ def test_zavodu_bez_kodexu_se_doplni_jen_tomu_jednomu(
         _cizi_zavod(602, "Jiný závod", None),
     ]
     poslano = []
-    monkeypatch.setattr(slcr_evidence, "update_races", lambda event_id, inputs: poslano.append(inputs))
+
+    def update_race(event_id, race_id, data):
+        poslano.append((race_id, data["codex"]))
+        # Evidence si může místo našeho kodexu přidělit vlastní.
+        evidence["event"]["races"][0]["codex"] = "3208"
+
+    monkeypatch.setattr(slcr_evidence, "update_race", update_race)
+    monkeypatch.setattr(
+        slcr_evidence, "update_races", lambda *a, **k: pytest.fail("hromadný zápis se nepoužije")
+    )
 
     odpoved = _zverejni(client, timekeeper_headers, zavod, zavod["divky"])
 
     assert odpoved.status_code == 200, odpoved.text
-    (inputs,) = poslano
-    assert [(item["id"], item["codex"]) for item in inputs] == [
-        (601, str(zavod["divky"])),
-        (602, None),
+    assert poslano == [(601, str(zavod["divky"]))]
+    assert "<Codex>3208</Codex>" in evidence["publikovano"][0][2].decode("utf-8")
+
+
+def test_sending_all_results_uses_the_codex_of_each_evidence_race(
+    client, timekeeper_headers, zavod, evidence, monkeypatch
+):
+    evidence["event"]["races"] = [_cizi_zavod(601, "Přípravka dívky", "8209")]
+    sent = []
+    monkeypatch.setattr(
+        slcr_evidence, "upload_results", lambda event_id, xml, layout=None: sent.append(xml) or {}
+    )
+
+    response = client.post(
+        f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/results",
+        json={"event_id": EVENT_ID},
+        headers=timekeeper_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert "<Codex>8209</Codex>" in sent[0].decode("utf-8")
+
+
+def test_sending_all_results_refuses_a_shared_codex(
+    client, timekeeper_headers, zavod, evidence, monkeypatch
+):
+    evidence["event"]["races"] = [
+        _cizi_zavod(601, "Přípravka dívky", "8209"),
+        _cizi_zavod(602, "Jiný závod", "8209"),
     ]
-    assert f"<Codex>{zavod['divky']}</Codex>" in evidence["publikovano"][0][2].decode("utf-8")
+    monkeypatch.setattr(
+        slcr_evidence, "upload_results", lambda *a, **k: pytest.fail("nic se neposílá")
+    )
+
+    response = client.post(
+        f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/results",
+        json={"event_id": EVENT_ID},
+        headers=timekeeper_headers,
+    )
+
+    assert response.status_code == 409
+
+
+def test_dry_run_fills_a_missing_codex_without_writing(
+    client, timekeeper_headers, zavod, monkeypatch
+):
+    monkeypatch.setenv("SLCR_DRY_RUN", "1")
+    event = {"id": EVENT_ID, "name": "Akce", "races": [_cizi_zavod(601, "Přípravka dívky", None)]}
+    monkeypatch.setattr(httpx, "Client", ZakazanySitovyKlient)
+    monkeypatch.setattr(
+        slcr_evidence, "fetch_event", lambda *a, **k: slcr_evidence._DRY.overlay(event)
+    )
+
+    response = _zverejni(client, timekeeper_headers, zavod, zavod["divky"])
+
+    assert response.status_code == 200, response.text
+    (race,) = slcr_evidence._DRY.overlay(event)["races"]
+    assert race["codex"] == str(zavod["divky"])
 
 
 def test_dva_zavody_stejneho_nazvu_se_neodhaduji(client, timekeeper_headers, zavod, evidence):

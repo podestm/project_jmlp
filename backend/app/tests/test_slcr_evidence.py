@@ -61,7 +61,7 @@ def test_plan_zalozi_chybejici_a_doplni_kodex_podle_nazvu():
         "date": "2026-10-18",
         "startTime": "09:30:00",
         "state": "Published",
-        "documents": [],
+        "type": slcr_evidence.DEFAULT_RACE_TYPE,
     }
     assert plan[1]["slcr_race_id"] == 46337
 
@@ -85,8 +85,37 @@ def test_do_evidence_jde_cely_seznam_stavajici_beze_zmeny():
     assert stavajici["category"] == {
         "manual": {"name": "Open Ženy", "sex": "Female", "yearFrom": 1900, "yearTo": 2005}
     }
-    assert stavajici["documents"] == [{"id": 5, "variant": "Propozice", "file": "abc"}]
+    # Hromadný zápis pole documents nezná; typ je povinný.
+    assert "documents" not in stavajici and "documents" not in inputs[1]
+    assert stavajici["type"] == inputs[1]["type"] == slcr_evidence.DEFAULT_RACE_TYPE
     assert "id" not in inputs[1] and inputs[1]["codex"] == "8"
+
+
+def test_a_single_race_update_keeps_type_and_documents():
+    race = {**STAVAJICI, "type": {"id": 41}}
+    data = slcr_evidence.single_race_input(race, "20")
+    assert "id" not in data
+    assert (data["type"], data["codex"]) == (41, "20")
+    assert data["documents"] == [{"id": 5, "variant": "Propozice", "file": "abc"}]
+
+
+def test_a_foreign_codex_is_not_rewritten():
+    foreign = {**STAVAJICI, "codex": "8209"}
+    plan = slcr_evidence.plan_races(KATEGORIE[1:], [foreign], date(2026, 10, 18))
+    assert plan[0]["action"] == "keep"
+
+
+def test_boys_are_matched_under_either_czech_word():
+    race = {**STAVAJICI, "name": "Přípravka hoši", "category": None}
+    plan = slcr_evidence.plan_races(
+        [{"id": 7, "name": "Přípravka chlapci"}], [race], date(2026, 10, 18)
+    )
+    assert plan[0]["action"] == "codex"
+
+
+def test_mutations_use_the_input_types_of_the_evidence():
+    assert "[RacingRaceUpdateBulkInput!]!" in slcr_evidence.RACES_UPDATE_MUTATION
+    assert "RacingRaceUpdateInput!" in slcr_evidence.RACE_UPDATE_MUTATION
 
 
 def test_mix_kategorie_je_both_a_ciselnikova_kategorie_zustava():

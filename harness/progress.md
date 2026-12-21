@@ -17,6 +17,16 @@ Template:
 
 ---
 
+## 2026-12-21 — SLČR: creating races and filling codexes
+- Done: the race mutations use the live input types (bulk has no documents, type is required, default
+  „Veřejný závod“); one category's codex is filled by a single-race update and read back; a foreign codex is
+  never rewritten; „hoši“ matches „chlapci“; sending all results uses the evidence codexes. The one-category
+  correction worked live on 2026-12-21.
+- Verified: Ruff only, input fields by live schema validation without writing; see CI on `dev` for tests.
+- Next: PR to `main` after green CI and consent; first „Založit závody“ on a new empty event, then check that
+  documents survived. Uploads from the app end up with the racer code in the FIS code field, cause unknown.
+- Blocked / decisions needed: none.
+
 ## 2026-12-21 — SLČR: publish one category into a hand-made race
 - Done: the per-category publish finds the evidence race by codex, else by a unique name; it keeps a foreign
   codex in the XML, fills a missing one for that race only and refuses a codex shared by several races.
