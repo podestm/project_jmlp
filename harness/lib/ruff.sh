@@ -10,4 +10,4 @@ cd "$ROOT/backend"
 if command -v ruff >/dev/null && [ "$(ruff --version | awk '{print $2}')" = "$VERSION" ]; then
   exec ruff "$@"
 fi
-exec docker run --rm --user "$(stat -c %u:%g .)" -v "$PWD:/src" -w /src "ghcr.io/astral-sh/ruff:$VERSION" "$@"
+exec docker run --rm --user "$(stat -c %u:%g . 2>/dev/null || stat -f %u:%g .)" -v "$PWD:/src" -w /src "ghcr.io/astral-sh/ruff:$VERSION" "$@"

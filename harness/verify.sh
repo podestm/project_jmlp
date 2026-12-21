@@ -30,10 +30,14 @@ step() { # step <name> <command...>
 
 # Base = where this branch forked from the integration branch (HARNESS_BASE, default origin/dev).
 base="$(git merge-base HEAD "${HARNESS_BASE:-origin/dev}" 2>/dev/null || git merge-base HEAD origin/main)"
-mapfile -t changed < <( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u | while read -r f; do [ -e "$f" ] && echo "$f"; done)
+# Bez mapfile a s ${pole[@]+...}: systémový bash na macOS je 3.2.
+changed=()
+while IFS= read -r f; do
+  [ -e "$f" ] && changed+=("$f")
+done < <( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
 
 fe_src=(); fe_fmt=(); py_src=()
-for f in "${changed[@]}"; do
+for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     frontend/src/*.js|frontend/src/*.jsx) fe_src+=("${f#frontend/}") ;;
   esac
@@ -57,14 +61,17 @@ case "$TIER" in
       step "eslint (changed)" bash -c 'cd frontend && npx eslint --quiet "$@"' _ "${fe_src[@]}"
       step "vitest related" bash -c 'cd frontend && npx vitest related --run --reporter=dot --passWithNoTests "$@"' _ "${fe_src[@]}"
     fi
-    if grep -qE '^frontend/(src|scripts)/' <<<"$(printf '%s\n' "${changed[@]}")"; then
+    if grep -qE '^frontend/(src|scripts)/' <<<"$(printf '%s\n' ${changed[@]+"${changed[@]}"})"; then
       need_node
       step "style rules" bash -c 'cd frontend && npm run -s check:styles && npm run -s check:imports'
     fi
     if [ ${#py_src[@]} -gt 0 ]; then
       step "ruff (changed)" bash -c 'harness/lib/ruff.sh format --check --quiet "$@" && harness/lib/ruff.sh check --output-format concise "$@"' _ "${py_src[@]}"
       # Backend tests whose file name matches a changed module, e.g. services/seasons.py -> test_*season*.
-      mapfile -t related < <(for f in "${py_src[@]}"; do b="$(basename "$f" .py)"; b="${b%s}"; ls backend/app/tests/test_*"$b"*.py 2>/dev/null; done | sort -u | sed 's|^backend/||')
+      related=()
+      while IFS= read -r t; do
+        related+=("$t")
+      done < <(for f in "${py_src[@]}"; do b="$(basename "$f" .py)"; b="${b%s}"; ls backend/app/tests/test_*"$b"*.py 2>/dev/null; done | sort -u | sed 's|^backend/||')
       if [ ${#related[@]} -gt 0 ]; then
         step "backend tests (related)" harness/lib/backend-tests.sh "${related[@]}"
       else
@@ -88,7 +95,7 @@ esac
 
 if [ ${#failures[@]} -eq 0 ]; then
   printf '{"tier":"%s","result":"pass","head":"%s","fingerprint":"%s","at":"%s"}\n' \
-    "$TIER" "$(git rev-parse HEAD)" "$("$ROOT/harness/lib/fingerprint.sh")" "$(date -Is)" > "$STATE/last-verify.json"
+    "$TIER" "$(git rev-parse HEAD)" "$("$ROOT/harness/lib/fingerprint.sh")" "$(date +%Y-%m-%dT%H:%M:%S%z)" > "$STATE/last-verify.json"
   printf '\nverify %s: PASS\n' "$TIER"
 else
   printf '\nverify %s: FAIL (%s)\n' "$TIER" "$(IFS=', '; echo "${failures[*]}")"

@@ -4,7 +4,8 @@
   stop_verify.py start  (SessionStart) remembers the tree fingerprint the session began with
                         and prints the session briefing (harness/init.sh --brief) as context.
   stop_verify.py stop   (Stop) if the tree changed during this session and that exact tree has
-                        not passed harness/verify.sh, block the stop once with instructions.
+                        not passed harness/verify.sh, block the stop with instructions - once
+                        per tree state, so an unverifiable tree does not nag after every answer.
 
 Questions, reviews and read-only work never trigger it: the tree has to change first.
 `stop_hook_active` prevents loops; the agent can always explain why verification is impossible.
@@ -50,6 +51,10 @@ def main():
                 return 0
         except json.JSONDecodeError:
             pass
+    reported = STATE / f"session-{session}.reported"
+    if reported.exists() and reported.read_text().strip() == now:
+        return 0
+    reported.write_text(now)
     print(json.dumps({
         "decision": "block",
         "reason": ("The working tree changed in this session and is not verified. Run `harness/verify.sh fast` "
