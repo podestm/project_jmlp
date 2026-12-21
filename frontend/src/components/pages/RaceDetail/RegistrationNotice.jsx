@@ -13,7 +13,10 @@ export default function RegistrationNotice({ email, deadline, closesAt }) {
       <Alert type="warning" title="POZOR, ZMĚNA PŘIHLAŠOVÁNÍ!">
         <div className={styles.changeNotice}>
           <p>
-            <strong>Na závod se nelze přihlásit přes web jmlp.cz!</strong>
+            <strong>
+              Na tento konkrétní závod se nelze přihlásit přes web jmlp.cz z organizačních důvodů na
+              straně pořadatele!
+            </strong>
           </p>
           {isBeforeDeadline && (
             <>

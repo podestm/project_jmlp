@@ -147,7 +147,11 @@ describe('RaceDetail', () => {
     renderDetail();
 
     expect(await screen.findByText('POZOR, ZMĚNA PŘIHLAŠOVÁNÍ!')).toBeInTheDocument();
-    expect(screen.getByText('Na závod se nelze přihlásit přes web jmlp.cz!')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Na tento konkrétní závod se nelze přihlásit přes web jmlp.cz z organizačních důvodů na straně pořadatele!',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'evidence.czech-ski.com' })).toHaveAttribute(
       'href',
       'https://evidence.czech-ski.com',
@@ -169,7 +173,11 @@ describe('RaceDetail', () => {
     renderDetail();
 
     expect(await screen.findByText(/čtvrtek 14\. 1\. 2027 ve 20:00/)).toBeInTheDocument();
-    expect(screen.getByText('Na závod se nelze přihlásit přes web jmlp.cz!')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Na tento konkrétní závod se nelze přihlásit přes web jmlp.cz z organizačních důvodů na straně pořadatele!',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'evidence.czech-ski.com' })).toBeNull();
     expect(screen.queryByRole('link', { name: EMAIL_LINK })).toBeNull();
   });
