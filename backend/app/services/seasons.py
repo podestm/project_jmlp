@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from ..utils import get_current_season_id
 
-
 # Pořadí závodu v sezóně podle data mezi zveřejněnými závody s číslem, při stejném
 # datu podle čísla. Z čísla samotného ho číst nejde: přiděluje se při založení.
 # Sloupec do SELECT nad fuj_jmlp_race s aliasem r.
