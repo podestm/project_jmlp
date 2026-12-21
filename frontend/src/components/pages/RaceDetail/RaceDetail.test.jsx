@@ -35,6 +35,9 @@ const REGISTRATIONS = {
   ],
 };
 
+// <wbr> za zavináčem může jsdom ve jméně odkazu přečíst jako mezeru.
+const EMAIL_LINK = /^potstejnsky\.racing@\s?gmail\.com$/;
+
 const json = (body, status = 200) =>
   Promise.resolve({ ok: status < 400, status, json: async () => body });
 
@@ -123,6 +126,61 @@ describe('RaceDetail', () => {
     expect(screen.queryByRole('link', { name: 'Přihlásit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Kontakty' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Přihlásit závodníka' })).not.toBeInTheDocument();
+  });
+
+  it('shows the registration change notice instead of the closed message', async () => {
+    mockApi(
+      { ...RACE, id: 137, datum: '2027-01-17', registration: false },
+      { registrations: { total_racers: 0, clubs: [] } },
+    );
+
+    renderDetail();
+
+    expect(await screen.findByText('POZOR, ZMĚNA PŘIHLAŠOVÁNÍ!')).toBeInTheDocument();
+    expect(screen.getByText('Na závod se nelze přihlásit přes web jmlp.cz!')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'evidence.czech-ski.com' })).toHaveAttribute(
+      'href',
+      'https://evidence.czech-ski.com',
+    );
+    expect(screen.getByRole('link', { name: EMAIL_LINK })).toHaveAttribute(
+      'href',
+      'mailto:potstejnsky.racing@gmail.com',
+    );
+    expect(screen.getByText(/čtvrtek 14\. 1\. 2027 ve 20:00/)).toBeInTheDocument();
+    expect(screen.queryByText('Na tento závod se teď přihlásit nedá')).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/Seznam se ukáže/)).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Přihlásit závodníka' })).toBeNull();
+  });
+
+  it('stops inviting to register once the deadline of the notice has passed', async () => {
+    vi.setSystemTime(new Date('2027-01-14T20:00:00+01:00'));
+    mockApi({ ...RACE, id: 137, datum: '2027-01-17', registration: false });
+
+    renderDetail();
+
+    expect(await screen.findByText(/čtvrtek 14\. 1\. 2027 ve 20:00/)).toBeInTheDocument();
+    expect(screen.getByText('Na závod se nelze přihlásit přes web jmlp.cz!')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'evidence.czech-ski.com' })).toBeNull();
+    expect(screen.queryByRole('link', { name: EMAIL_LINK })).toBeNull();
+  });
+
+  it('shows the form without the notice when registration of race 137 is open', async () => {
+    mockApi({ ...RACE, id: 137, datum: '2027-01-17' });
+
+    renderDetail();
+
+    expect(await screen.findByRole('button', { name: 'Přihlásit závodníka' })).toBeInTheDocument();
+    expect(screen.queryByText('POZOR, ZMĚNA PŘIHLAŠOVÁNÍ!')).toBeNull();
+  });
+
+  it('drops the notice of race 137 after the race day', async () => {
+    vi.setSystemTime(new Date('2027-01-18T12:00:00+01:00'));
+    mockApi({ ...RACE, id: 137, datum: '2027-01-17', registration: false });
+
+    renderDetail();
+
+    expect(await screen.findByText('Přihlašování skončilo před závodem')).toBeInTheDocument();
+    expect(screen.queryByText('POZOR, ZMĚNA PŘIHLAŠOVÁNÍ!')).toBeNull();
   });
 
   it('odjetý závod: výsledky, seznam přihlášených se nenačítá', async () => {
