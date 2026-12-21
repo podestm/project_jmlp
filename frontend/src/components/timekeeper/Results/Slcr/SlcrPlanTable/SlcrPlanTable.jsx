@@ -5,24 +5,23 @@ import styles from './SlcrPlanTable.module.css';
 
 /**
  * Náhled kroku 2: co se v akci stane u každé kategorie. Zakládané závody
- * ukazují kodex (= id kategorie), pohlaví a ročníky, které se do evidence
+ * ukazují pohlaví a ročníky, které se do evidence
  * pošlou; stav nese text štítku i lišta řádku. Tabulka se posouvá ve svém
  * rámečku (hlavička zůstává nahoře). Se závody akce (`races`) jde ke kategorii
  * vybrat stávající závod ručně.
  */
 export default function SlcrPlanTable({ items, races = [], onLink, disabled, className }) {
   const selectable = Boolean(onLink) && races.length > 0;
+  // Pohlaví a ročníky zná jen zakládaný závod – bez takového by sloupce byly prázdné.
+  const showCategory = items.some((item) => planRow(item).sex || planRow(item).years);
   return (
     <TableScroll label="Náhled závodů v akci" className={cx(styles.scroll, className)}>
       <Table density="compact" stickyHeader caption="Závody v akci po kategoriích">
         <thead>
           <tr>
             <th scope="col">Kategorie</th>
-            <th scope="col" data-align="end">
-              Kodex
-            </th>
-            <th scope="col">Pohlaví</th>
-            <th scope="col">Ročníky</th>
+            {showCategory && <th scope="col">Pohlaví</th>}
+            {showCategory && <th scope="col">Ročníky</th>}
             <th scope="col">V evidenci</th>
           </tr>
         </thead>
@@ -34,13 +33,12 @@ export default function SlcrPlanTable({ items, races = [], onLink, disabled, cla
             return (
               <tr key={row.id} data-state={action.state}>
                 <td className={styles.name}>{row.name}</td>
-                <td data-align="end" data-numeric>
-                  {row.codex}
-                </td>
-                <td>{row.sex || <span className={styles.muted}>–</span>}</td>
-                <td data-numeric className={styles.years}>
-                  {row.years || <span className={styles.muted}>–</span>}
-                </td>
+                {showCategory && <td>{row.sex || <span className={styles.muted}>–</span>}</td>}
+                {showCategory && (
+                  <td data-numeric className={styles.years}>
+                    {row.years || <span className={styles.muted}>–</span>}
+                  </td>
+                )}
                 <td>
                   <span className={styles.status}>
                     <Badge size="sm" tone={action.tone}>

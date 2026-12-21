@@ -13,7 +13,6 @@ import {
   planRow,
   planSummary,
   readSlcrChoice,
-  sentMessage,
   slcrErrorText,
   storeSlcrChoice,
   publishAllConfirm,
@@ -54,7 +53,6 @@ describe('slcr', () => {
       input: { codex: '5', category: { manual: { sex: 'Female', yearFrom: 2012, yearTo: 2012 } } },
     });
     expect(row).toMatchObject({
-      codex: '5',
       sex: 'Ženy',
       years: '2012',
       action: 'create',
@@ -64,7 +62,7 @@ describe('slcr', () => {
 
   it('řádek náhledu u existujícího závodu s jiným názvem', () => {
     const row = planRow({ category_id: 6, name: 'Žáci', action: 'codex', slcr_name: 'Žáci U14' });
-    expect(row).toMatchObject({ codex: '6', sex: '', years: '', slcrName: 'Žáci U14' });
+    expect(row).toMatchObject({ sex: '', years: '', slcrName: 'Žáci U14' });
   });
 
   it('souhrn náhledu', () => {
@@ -90,13 +88,11 @@ describe('slcr', () => {
     expect(planSummary(null)).toMatchObject({ total: 0, changes: 0, manual: false });
   });
 
-  it('hlášky po založení a odeslání', () => {
+  it('reports what was created', () => {
     expect(createdMessage({ created: 3, codex_filled: 1 })).toBe(
       'Hotovo: založeno 3 závodů, doplněn kodex u 1.',
     );
     expect(createdMessage({ created: 0, codex_filled: 0 })).toBe('Všechny závody už v akci jsou.');
-    expect(sentMessage({ unfinished: 2 })).toMatch(/2 startujících bez času/);
-    expect(sentMessage({ unfinished: 0 })).not.toMatch(/startujících/);
   });
 
   it('pamatuje si akci a disciplínu pro každý závod zvlášť', () => {

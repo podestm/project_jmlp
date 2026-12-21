@@ -66,7 +66,7 @@ describe('useSlcrEvidence', () => {
     expect(result.current.problems).toHaveLength(2);
     act(() => result.current.setEventId('501'));
     expect(result.current.canPreview).toBe(false);
-    expect(result.current.canSend).toBe(false);
+    expect(result.current.canPublishAll).toBe(false);
     expect(api.getOnline).toHaveBeenCalledTimes(1);
   });
 
@@ -82,8 +82,6 @@ describe('useSlcrEvidence', () => {
     });
     expect(result.current.step).toBe(2);
     expect(result.current.canCreate).toBe(true);
-    // Chybí závody → výsledky ještě nejdou poslat.
-    expect(result.current.canSend).toBe(false);
     expect(JSON.parse(localStorage.getItem('slcr_event_7'))).toEqual({
       eventId: 501,
       discipline: 26,
@@ -118,15 +116,7 @@ describe('useSlcrEvidence', () => {
     });
     expect(result.current.message).toEqual({ type: 'success', text: 'Hotovo: založeno 1 závodů.' });
     expect(result.current.step).toBe(3);
-    expect(result.current.canSend).toBe(true);
-
-    api.postOnline.mockResolvedValueOnce({ unfinished: 0 });
-    await act(() => result.current.sendResults());
-    expect(api.postOnline).toHaveBeenLastCalledWith('/api/timekeeper/races/7/slcr/results', {
-      event_id: 501,
-      discipline: 26,
-    });
-    expect(result.current.sent).toBe(true);
+    expect(result.current.canPublishAll).toBe(true);
   });
 
   it('výsledky jdou poslat i bez náhledu do akce zapamatované ráno', async () => {
@@ -135,14 +125,14 @@ describe('useSlcrEvidence', () => {
     await waitFor(() => expect(result.current.configured).toBe(true));
     expect(result.current.eventId).toBe('501');
     expect(result.current.discipline).toBe(18);
-    expect(result.current.canSend).toBe(true);
+    expect(result.current.canPublishAll).toBe(true);
   });
 
   it('bez výsledků nejde odeslat', async () => {
     const { result } = setup({ hasResults: false });
     await waitFor(() => expect(result.current.configured).toBe(true));
     act(() => result.current.setEventId('501'));
-    expect(result.current.canSend).toBe(false);
+    expect(result.current.canPublishAll).toBe(false);
   });
 
   it('chybu z evidence ukáže textem z backendu a náhled zahodí', async () => {
@@ -174,16 +164,17 @@ describe('useSlcrEvidence', () => {
 
   it('bez potvrzení nic nezaloží ani neodešle', async () => {
     const confirmNo = vi.fn(async () => false);
+    withCategories();
     const { result } = setup({ confirm: confirmNo });
     await waitFor(() => expect(result.current.configured).toBe(true));
     act(() => result.current.setEventId('501'));
     await act(() => result.current.loadPlan());
     api.postOnline.mockClear();
     await act(() => result.current.createRaces());
-    await act(() => result.current.sendResults());
+    await act(() => result.current.publishAll());
     expect(confirmNo).toHaveBeenCalledTimes(2);
     expect(confirmNo.mock.calls[0][0].title).toBe('Založit závody v evidenci SLČR?');
-    expect(confirmNo.mock.calls[1][0].title).toBe('Odeslat výsledky do evidence SLČR?');
+    expect(confirmNo.mock.calls[1][0].title).toBe('Odeslat a zveřejnit všechny kategorie v SLČR?');
     expect(api.postOnline).not.toHaveBeenCalled();
   });
 
@@ -254,6 +245,5 @@ describe('useSlcrEvidence', () => {
     await waitFor(() => expect(result.current.configured).toBe(true));
     act(() => result.current.setEventId('501'));
     expect(result.current.canPublishAll).toBe(false);
-    expect(result.current.canSend).toBe(false);
   });
 });

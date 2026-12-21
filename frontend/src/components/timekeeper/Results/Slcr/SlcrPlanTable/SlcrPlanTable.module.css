@@ -32,3 +32,36 @@
 .select {
   min-inline-size: 180px;
 }
+
+.status > * {
+  align-self: center;
+}
+
+/* Notebook s myší: všechny kategorie naráz na očích (přání pořadatele).
+   Dotyk (pointer: coarse) má dál cíle 44 px. */
+@media (min-width: 1024px) and (pointer: fine) {
+  .scroll tbody td {
+    padding-block: 1px;
+    font-size: var(--ms-fs-sm);
+    line-height: 1.2;
+  }
+
+  .scroll thead th {
+    padding-block: 5px;
+  }
+
+  .status {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .select select {
+    block-size: 28px;
+    padding: 0 30px 0 var(--ms-space-2);
+    font-size: var(--ms-fs-sm);
+  }
+
+  .select svg {
+    inset-inline-end: var(--ms-space-2);
+  }
+}

@@ -69,4 +69,11 @@ describe('SlcrPlanTable', () => {
     await userEvent.selectOptions(select, 'Žačky U14 · 8209');
     expect(onLink).toHaveBeenCalledWith(12, '7');
   });
+
+  it('hides the sex and birth year columns when no race is being created', () => {
+    render(<SlcrPlanTable items={ITEMS.slice(1)} />);
+
+    expect(screen.queryByRole('columnheader', { name: 'Pohlaví' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Ročníky' })).not.toBeInTheDocument();
+  });
 });
