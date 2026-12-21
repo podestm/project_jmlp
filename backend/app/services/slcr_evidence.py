@@ -69,6 +69,8 @@ import httpx
 
 BASE_URL = os.getenv("SLCR_BASE_URL", "https://evidence.czech-ski.com").rstrip("/")
 DEPARTMENT_ALPINE = 1
+# Typ závodu z číselníku evidence (publicRacingTypes): „Veřejný závod“.
+DEFAULT_RACE_TYPE = 79
 AUTH_HEADER = "X-Authorization"
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
@@ -169,7 +171,8 @@ def existing_race_input(race: dict[str, Any]) -> dict[str, Any]:
         }
     return {
         "id": race["id"],
-        "type": _id_of(race.get("type")),
+        # Evidence typ vyžaduje; ručně založené závody ho nemívají.
+        "type": _id_of(race.get("type")) or DEFAULT_RACE_TYPE,
         "discipline": _id_of(race.get("discipline")),
         "technique": _id_of(race.get("technique")),
         "category": category_input,
@@ -181,15 +184,26 @@ def existing_race_input(race: dict[str, Any]) -> dict[str, Any]:
         "distance": race.get("distance"),
         "state": race.get("state") or "Published",
         "registrationLimit": race.get("registrationLimit"),
-        "documents": [
-            {
-                "id": doc.get("id"),
-                "variant": doc.get("variant"),
-                "file": (doc.get("file") or {}).get("uuid"),
-            }
-            for doc in race.get("documents") or []
-        ],
     }
+
+
+def single_race_input(race: dict[str, Any], codex: str) -> dict[str, Any]:
+    """Jeden závod jako RacingRaceUpdateInput: beze změny, jen s kodexem.
+
+    Na rozdíl od hromadného zápisu nemá id a dokumenty posílat musí.
+    """
+    data = existing_race_input(race)
+    del data["id"]
+    data["codex"] = codex
+    data["documents"] = [
+        {
+            "id": doc.get("id"),
+            "variant": doc.get("variant"),
+            "file": (doc.get("file") or {}).get("uuid"),
+        }
+        for doc in race.get("documents") or []
+    ]
+    return data
 
 
 def same_codex(codex: Any, category_id: Any) -> bool:
@@ -204,11 +218,16 @@ def same_codex_value(first: Any, second: Any) -> bool:
     return bool(a) and a.lstrip("0") == b.lstrip("0")
 
 
+def _name_key(value: Any) -> str:
+    """Název pro porovnání: bez diakritiky, „hoši“ a „chlapci“ jsou totéž."""
+    return " ".join("chlapci" if word == "hosi" else word for word in fold(value).split())
+
+
 def _matches(race: dict[str, Any], category: dict[str, Any]) -> bool:
     if same_codex(race.get("codex"), category["id"]):
         return True
-    wanted = fold(category["name"])
-    names = {fold(race.get("name")), fold((race.get("category") or {}).get("name"))}
+    wanted = _name_key(category["name"])
+    names = {_name_key(race.get("name")), _name_key((race.get("category") or {}).get("name"))}
     return wanted in names
 
 
@@ -253,8 +272,8 @@ def plan_races(
 
     Vrací položky {category_id, name, action, slcr_race_id, input}:
       create - závod v akci není, založí se,
-      codex  - závod je (stejný název), ale nemá náš kodex - doplní se,
-      keep   - závod s kodexem už je, nic se nemění,
+      codex  - závod je (stejný název), ale nemá žádný kodex - doplní se,
+      keep   - závod už je a kodex má (i cizí - evidence ho přepsat nedovolí),
       skip   - na startovce nikdo není, nezakládá se (reason = proč).
     """
     existing = list(existing)
@@ -268,7 +287,7 @@ def plan_races(
         empty = category.get("entries") == 0
         if found is not None:
             used.add(found["id"])
-            action = "keep" if same_codex(found.get("codex"), category["id"]) else "codex"
+            action = "keep" if str(found.get("codex") or "").strip() else "codex"
             if action == "codex" and empty:
                 action = "skip"
             plan.append(
@@ -317,7 +336,7 @@ def plan_races(
                     "date": race_date.isoformat(),
                     "startTime": start_time or DEFAULT_START_TIME,
                     "state": "Published",
-                    "documents": [],
+                    "type": DEFAULT_RACE_TYPE,
                 },
             }
         )
@@ -384,8 +403,15 @@ mutation Login($username: String!, $password: String!) {
 """
 
 RACES_UPDATE_MUTATION = """
-mutation RacesUpdate($event: Int!, $inputs: [RacingRaceInput!]!) {
+mutation RacesUpdate($event: Int!, $inputs: [RacingRaceUpdateBulkInput!]!) {
   racingRacesUpdate(event: $event, inputs: $inputs) { id races { id name codex } }
+}
+"""
+
+
+RACE_UPDATE_MUTATION = """
+mutation RaceUpdate($race: Int!, $input: RacingRaceUpdateInput!) {
+  racingRaceUpdate(race: $race, input: $input) { id codex }
 }
 """
 
@@ -489,6 +515,19 @@ def update_races(
             client, RACES_UPDATE_MUTATION, {"event": int(event_id), "inputs": inputs}, token
         )
     return data.get("racingRacesUpdate") or {}
+
+
+def update_race(
+    event_id: int, race_id: int, data: dict[str, Any], config: Settings | None = None
+) -> None:
+    """Změní jeden závod akce. Ostatní závody se neposílají."""
+    if dry_run():
+        _DRY.update_race(int(event_id), int(race_id), data)
+        return
+    config = config or settings()
+    with httpx.Client(timeout=TIMEOUT) as client:
+        token = _login(client, config)
+        _graphql(client, RACE_UPDATE_MUTATION, {"race": int(race_id), "input": data}, token)
 
 
 def _api_headers(config: Settings, content_type: str | None = None) -> dict[str, str]:
@@ -804,6 +843,11 @@ class _DryStore:
             "races": [{"id": r["id"], "name": r["name"], "codex": r["codex"]} for r in races],
             "dry_run": True,
         }
+
+    def update_race(self, event_id: int, race_id: int, data: dict[str, Any]) -> None:
+        with self.lock:
+            races = [r for r in self.races.get(event_id, []) if r["id"] != race_id]
+            self.races[event_id] = [*races, self._fake_race({**data, "id": race_id})]
 
     def publish(self, race_id: int) -> str:
         with self.lock:

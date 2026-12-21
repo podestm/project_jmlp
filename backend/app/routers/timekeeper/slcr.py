@@ -233,9 +233,17 @@ def slcr_send_results(
     """Pošle výsledky závodu do akce (FIS XML Dataset, české číslo závodníka)."""
     _check_discipline(payload.discipline)
     fis_code = slcr_evidence.FIS_CODE_BY_DISCIPLINE.get(payload.discipline, "")
-    content, unfinished, _ = build_fis_dataset(db, race_id, fis_code)
+    race = _race_or_404(db, race_id)
     layout = slcr_evidence.RESULT_LAYOUTS.get(fis_code, slcr_evidence.DEFAULT_LAYOUT)
     try:
+        races = slcr_evidence.fetch_event(payload.event_id).get("races") or []
+        items = _readiness(db, race)
+        codexes = _evidence_codexes(items, races)
+        for item in items:
+            matched = _find_category_race(item, items, races)
+            if matched is not None:
+                _require_unique_codex(races, matched["id"], codexes[item["category_id"]])
+        content, unfinished, _ = build_fis_dataset(db, race_id, fis_code, codexes=codexes)
         response = slcr_evidence.upload_results(payload.event_id, content, layout)
     except slcr_evidence.SlcrError as exc:
         raise _fail(exc) from exc
@@ -273,16 +281,55 @@ def _find_category_race(
     return slcr_evidence.match_race(races, category, others)
 
 
-# Doplnění kodexu posílá celý seznam závodů - dvě naráz by si ho přepsaly.
+def _xml_codex(codex: Any, category_id: int) -> str:
+    """Kodex do XML: cizí tak, jak je v evidenci; náš bez doplněných nul."""
+    text = str(codex or "").strip()
+    return str(category_id) if not text or slcr_evidence.same_codex(text, category_id) else text
+
+
+def _evidence_codexes(items: list[dict[str, Any]], races: list[dict[str, Any]]) -> dict[int, str]:
+    codexes = {}
+    for item in items:
+        race = _find_category_race(item, items, races)
+        if race is not None:
+            codexes[item["category_id"]] = _xml_codex(race.get("codex"), item["category_id"])
+    return codexes
+
+
+# Jeden závod se nedoplňuje dvakrát naráz.
 _CODEX_LOCK = threading.Lock()
 
 
-def _fill_codex(event_id: int, slcr_race_id: int, category_id: int) -> None:
-    """Bez kodexu import výsledky nepřiřadí - doplní se jen tomuhle závodu."""
-    change = {"action": "codex", "slcr_race_id": slcr_race_id, "category_id": category_id}
+def _fill_codex(event_id: int, slcr_race_id: int, category_id: int) -> str:
+    """Bez kodexu import výsledky nepřiřadí - doplní se jen tomuhle závodu.
+
+    Vrací kodex, který závod po zápisu opravdu má: evidence může přidělit svůj.
+    """
     with _CODEX_LOCK:
         races = slcr_evidence.fetch_event(event_id).get("races") or []
-        slcr_evidence.update_races(event_id, slcr_evidence.build_inputs(races, [change]))
+        race = next(item for item in races if item["id"] == slcr_race_id)
+        if not str(race.get("codex") or "").strip():
+            slcr_evidence.update_race(
+                event_id, slcr_race_id, slcr_evidence.single_race_input(race, str(category_id))
+            )
+            races = slcr_evidence.fetch_event(event_id).get("races") or []
+            race = next(item for item in races if item["id"] == slcr_race_id)
+    codex = str(race.get("codex") or "").strip()
+    if not codex:
+        raise slcr_evidence.SlcrError("Evidence závodu nezapsala kodex - doplňte ho v evidenci.")
+    return codex
+
+
+def _require_unique_codex(races: list[dict[str, Any]], slcr_race_id: int, codex: str) -> None:
+    """Import páruje podle kodexu v celé akci: dvojník by mohl výsledky dostat místo nás."""
+    if any(
+        other["id"] != slcr_race_id and slcr_evidence.same_codex_value(other.get("codex"), codex)
+        for other in races
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Kodex {codex} má v akci víc závodů. Opravte to v evidenci a zkuste znovu.",
+        )
 
 
 def _category_state(item: dict[str, Any], race: dict[str, Any] | None) -> dict[str, Any]:
@@ -362,26 +409,20 @@ def slcr_publish_category(
                 "Založte ho v Evidenci SLČR (krok 2 – Založit závody).",
             )
         corrected = slcr_evidence.result_state(slcr_race) == "Published"
-        codex = str(slcr_race.get("codex") or "").strip()
-        fill_codex = not codex
-        if fill_codex or slcr_evidence.same_codex(codex, category_id):
-            codex = str(category_id)
-        # Import páruje podle kodexu v celé akci: dvojník by mohl výsledky dostat místo nás.
-        if any(
-            other["id"] != slcr_race["id"]
-            and slcr_evidence.same_codex_value(other.get("codex"), codex)
-            for other in races
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail=f"Kodex {codex} má v akci víc závodů. Opravte to v evidenci a zkuste znovu.",
-            )
+        codex = _xml_codex(slcr_race.get("codex"), category_id)
         # Soubor se sestaví před prvním zápisem - chyba u nás nesmí nic v evidenci změnit.
         content, _, _ = build_fis_dataset(
-            db, race_id, fis_code, category_id=category_id, codex=codex
+            db, race_id, fis_code, category_id=category_id, codexes={category_id: codex}
         )
-        if fill_codex:
-            _fill_codex(payload.event_id, slcr_race["id"], category_id)
+        _require_unique_codex(races, slcr_race["id"], codex)
+        if not str(slcr_race.get("codex") or "").strip():
+            stored = _fill_codex(payload.event_id, slcr_race["id"], category_id)
+            if _xml_codex(stored, category_id) != codex:
+                codex = _xml_codex(stored, category_id)
+                _require_unique_codex(races, slcr_race["id"], codex)
+                content, _, _ = build_fis_dataset(
+                    db, race_id, fis_code, category_id=category_id, codexes={category_id: codex}
+                )
         state = slcr_evidence.publish_race_results(
             payload.event_id, slcr_race["id"], content, layout
         )
