@@ -29,6 +29,8 @@ import RaceHero from './RaceHero.jsx';
 import RaceResults from './RaceResults.jsx';
 import RegisteredRacers from './RegisteredRacers.jsx';
 import RegistrationClosed from './RegistrationClosed.jsx';
+import RegistrationNotice from './RegistrationNotice.jsx';
+import { REGISTRATION_NOTICES } from './registrationNotices.js';
 import RegistrationForm from './registration/RegistrationForm.jsx';
 import styles from './RaceDetail.module.css';
 
@@ -160,6 +162,7 @@ export default function RaceDetail() {
   const others = upcoming.filter((other) => other.id !== race.id);
   const pastSeason = (raceSeasonId(race) ?? race.season_id) < currentSeasonId;
   const registered = registrations.registrations?.total_racers ?? 0;
+  const notice = REGISTRATION_NOTICES[race.id];
 
   return (
     <Screen>
@@ -187,9 +190,10 @@ export default function RaceDetail() {
           )}
           {state === 'closed' && (
             <>
-              <RegistrationClosed />
+              {notice ? <RegistrationNotice {...notice} /> : <RegistrationClosed />}
               {registrations.status === 'ready' && registered === 0 ? (
-                <ListAfterOpening />
+                // S hláškou se web pro závod neotevře, prázdný seznam by sliboval opak.
+                !notice && <ListAfterOpening />
               ) : (
                 <RegisteredRacers
                   registrations={registrations.registrations}

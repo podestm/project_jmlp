@@ -103,4 +103,28 @@ print(f"{'ok  ' if good else 'FAIL'} stop hook: once per unverified tree")
 sys.exit(0 if good else 1)
 EOF
 
+# 7. Fingerprint follows the content, not the commit: committing keeps a verification valid.
+(
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/harness/lib"
+  cp harness/lib/common.sh harness/lib/fingerprint.sh "$tmp/harness/lib/"
+  cd "$tmp"
+  unset GIT_CONFIG_COUNT
+  git init -q . && git config user.email harness@example.com && git config user.name harness
+  echo one > code.txt && git add -A && git commit -q -m first
+  print() { harness/lib/fingerprint.sh; }
+  echo two > code.txt && echo new > added.txt
+  edited="$(print)"
+  staged_before="$(git diff --cached --name-only)"
+  git add -A && git commit -q -m second
+  committed="$(print)"
+  echo note > harness/progress.md
+  noted="$(print)"
+  echo three > code.txt
+  changed="$(print)"
+  [ -n "$edited" ] && [ -z "$staged_before" ] && [ "$edited" = "$committed" ] &&
+    [ "$committed" = "$noted" ] && [ "$noted" != "$changed" ]
+) && ok "fingerprint: same content after commit, new one after a change" || bad "fingerprint follows content"
+
 [ $fail = 0 ] && echo "harness self-test: PASS" || { echo "harness self-test: FAIL"; exit 1; }
