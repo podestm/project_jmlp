@@ -28,6 +28,7 @@ SEASON_ORDER_COLUMN = """
     ) END AS season_order
 """
 
+
 def flagged_season_id(db: Session) -> int | None:
     """year_start sezóny označené jako aktuální, nebo None."""
     return db.execute(
