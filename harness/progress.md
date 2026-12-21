@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-21 — registration change notice on a race page
+- Done: a race listed in `RaceDetail/registrationNotices.js` shows a notice instead of the closed-registration
+  panel (first: Čenkovice, id 137). Text from the owner, except the SLČR address without `www.` (the `www.`
+  host does not resolve).
+- Verified: frontend tests, ESLint, style rules, build, rendered with a mock API; Ruff and backend tests
+  need Docker (absent), so see CI. No reviewer agents (worker session).
+- Next: owner reviews the PR into `dev`; after that the usual `dev` → `main` release.
+- Blocked / decisions needed: none.
+
 ## 2026-12-21 — SLČR dialog: one publish button, dense preview
 - Done: owner asked to drop the confusing second button („Odeslat výsledky“, upload without publishing;
   its endpoint stays, unused by the UI) with its tests, the „Kodex“ column (it showed our category id) and
