@@ -15,6 +15,7 @@ kategorie):
 Komunikace s evidencí je v services/slcr_evidence.py.
 """
 
+import threading
 from datetime import timedelta
 from typing import Any
 
@@ -264,8 +265,27 @@ def _readiness(db: Session, race: models.Race) -> list[dict[str, Any]]:
     return items
 
 
-def _category_state(item: dict[str, Any], races: list[dict[str, Any]]) -> dict[str, Any]:
-    race = slcr_evidence.find_race(races, item["category_id"])
+def _find_category_race(
+    item: dict[str, Any], items: list[dict[str, Any]], races: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    others = [other["category_id"] for other in items if other is not item]
+    category = {"id": item["category_id"], "name": item["name"]}
+    return slcr_evidence.match_race(races, category, others)
+
+
+# Doplnění kodexu posílá celý seznam závodů - dvě naráz by si ho přepsaly.
+_CODEX_LOCK = threading.Lock()
+
+
+def _fill_codex(event_id: int, slcr_race_id: int, category_id: int) -> None:
+    """Bez kodexu import výsledky nepřiřadí - doplní se jen tomuhle závodu."""
+    change = {"action": "codex", "slcr_race_id": slcr_race_id, "category_id": category_id}
+    with _CODEX_LOCK:
+        races = slcr_evidence.fetch_event(event_id).get("races") or []
+        slcr_evidence.update_races(event_id, slcr_evidence.build_inputs(races, [change]))
+
+
+def _category_state(item: dict[str, Any], race: dict[str, Any] | None) -> dict[str, Any]:
     race_id = race["id"] if race else None
     published = slcr_evidence.published_at(race_id)
     return {
@@ -290,10 +310,13 @@ def slcr_categories(
     except slcr_evidence.SlcrError as exc:
         raise _fail(exc) from exc
     races = event.get("races") or []
+    items = _readiness(db, race)
     return {
         "event": _event_info(event),
         "dry_run": slcr_evidence.dry_run(),
-        "categories": [_category_state(item, races) for item in _readiness(db, race)],
+        "categories": [
+            _category_state(item, _find_category_race(item, items, races)) for item in items
+        ],
     }
 
 
@@ -317,7 +340,8 @@ def slcr_publish_category(
     Už zveřejněné se opraví (zrušit zveřejnění → nahrát → zveřejnit)."""
     _check_discipline(payload.discipline)
     race = _race_or_404(db, race_id)
-    item = next((cat for cat in _readiness(db, race) if cat["category_id"] == category_id), None)
+    items = _readiness(db, race)
+    item = next((cat for cat in items if cat["category_id"] == category_id), None)
     if item is None:
         raise HTTPException(status_code=404, detail="V kategorii nikdo nezávodí")
     if not item["ready"]:
@@ -327,10 +351,10 @@ def slcr_publish_category(
         )
     fis_code = slcr_evidence.FIS_CODE_BY_DISCIPLINE.get(payload.discipline, "")
     layout = slcr_evidence.RESULT_LAYOUTS.get(fis_code, slcr_evidence.DEFAULT_LAYOUT)
-    content, _, _ = build_fis_dataset(db, race_id, fis_code, category_id=category_id)
     try:
         event = slcr_evidence.fetch_event(payload.event_id)
-        slcr_race = slcr_evidence.find_race(event.get("races") or [], category_id)
+        races = event.get("races") or []
+        slcr_race = _find_category_race(item, items, races)
         if slcr_race is None:
             raise HTTPException(
                 status_code=409,
@@ -338,6 +362,26 @@ def slcr_publish_category(
                 "Založte ho v Evidenci SLČR (krok 2 – Založit závody).",
             )
         corrected = slcr_evidence.result_state(slcr_race) == "Published"
+        codex = str(slcr_race.get("codex") or "").strip()
+        fill_codex = not codex
+        if fill_codex or slcr_evidence.same_codex(codex, category_id):
+            codex = str(category_id)
+        # Import páruje podle kodexu v celé akci: dvojník by mohl výsledky dostat místo nás.
+        if any(
+            other["id"] != slcr_race["id"]
+            and slcr_evidence.same_codex_value(other.get("codex"), codex)
+            for other in races
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Kodex {codex} má v akci víc závodů. Opravte to v evidenci a zkuste znovu.",
+            )
+        # Soubor se sestaví před prvním zápisem - chyba u nás nesmí nic v evidenci změnit.
+        content, _, _ = build_fis_dataset(
+            db, race_id, fis_code, category_id=category_id, codex=codex
+        )
+        if fill_codex:
+            _fill_codex(payload.event_id, slcr_race["id"], category_id)
         state = slcr_evidence.publish_race_results(
             payload.event_id, slcr_race["id"], content, layout
         )
@@ -348,5 +392,5 @@ def slcr_publish_category(
         "event": _event_info(event),
         "dry_run": slcr_evidence.dry_run(),
         "corrected": corrected,
-        "category": _category_state(item, [published]),
+        "category": _category_state(item, published),
     }
