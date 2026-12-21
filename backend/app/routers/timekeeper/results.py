@@ -149,12 +149,17 @@ def _areal_name(db: Session, race: models.Race) -> str | None:
 
 
 def build_fis_dataset(
-    db: Session, race_id: int, discipline: str = "", category_id: int | None = None
+    db: Session,
+    race_id: int,
+    discipline: str = "",
+    category_id: int | None = None,
+    codex: str | None = None,
 ) -> tuple[bytes, int, str]:
     """FIS XML Dataset závodu pro evidenci SLČR (routers/timekeeper/slcr.py):
     (obsah, počet startujících bez výsledku, název souboru). Všechny kategorie
     v jednom souboru, každá jako vlastní závod s kodexem = id kategorie;
-    s category_id jen ta jedna (výsledky po kategoriích)."""
+    s category_id jen ta jedna (výsledky po kategoriích). codex přebije
+    id kategorie, když má závod v evidenci jiný (jen spolu s category_id)."""
     discipline = (discipline or "").strip().upper()
     if discipline and discipline not in fis_xml.DISCIPLINES:
         raise HTTPException(status_code=400, detail="Neznámá disciplína")
@@ -183,7 +188,7 @@ def build_fis_dataset(
                 sex=sex,
                 ranked=results_service.rank_category(rows),
                 # Kodex = id kategorie u nás: stálé číslo, stejné každý závod.
-                codex=str(group["category_id"]) if group["category_id"] else None,
+                codex=codex or (str(group["category_id"]) if group["category_id"] else None),
             )
         )
     if not categories:

@@ -227,6 +227,77 @@ def test_kategorie_bez_zavodu_v_akci(client, timekeeper_headers, zavod, evidence
     assert evidence["publikovano"] == []
 
 
+def _cizi_zavod(race_id, name, codex):
+    """Závod založený ručně v evidenci: jiný kodex než náš, nebo žádný."""
+    return {"id": race_id, "name": name, "codex": codex, "resultRace": None}
+
+
+def _zverejni(client, headers, zavod, category_id):
+    return client.post(
+        f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/categories/{category_id}/publish",
+        json={"event_id": EVENT_ID},
+        headers=headers,
+    )
+
+
+def test_zavod_s_cizim_kodexem_se_najde_podle_nazvu(
+    client, timekeeper_headers, zavod, evidence, monkeypatch
+):
+    evidence["event"]["races"] = [_cizi_zavod(601, "Přípravka dívky", "8209")]
+    monkeypatch.setattr(
+        slcr_evidence, "update_races", lambda *a, **k: pytest.fail("seznam závodů se nemění")
+    )
+
+    odpoved = _zverejni(client, timekeeper_headers, zavod, zavod["divky"])
+
+    assert odpoved.status_code == 200, odpoved.text
+    ((_, race_id, xml, _),) = evidence["publikovano"]
+    assert race_id == 601
+    # Import páruje podle kodexu - v souboru musí být ten, který má závod v evidenci.
+    assert "<Codex>8209</Codex>" in xml.decode("utf-8")
+
+
+def test_zavodu_bez_kodexu_se_doplni_jen_tomu_jednomu(
+    client, timekeeper_headers, zavod, evidence, monkeypatch
+):
+    evidence["event"]["races"] = [
+        _cizi_zavod(601, "Přípravka dívky", None),
+        _cizi_zavod(602, "Jiný závod", None),
+    ]
+    poslano = []
+    monkeypatch.setattr(slcr_evidence, "update_races", lambda event_id, inputs: poslano.append(inputs))
+
+    odpoved = _zverejni(client, timekeeper_headers, zavod, zavod["divky"])
+
+    assert odpoved.status_code == 200, odpoved.text
+    (inputs,) = poslano
+    assert [(item["id"], item["codex"]) for item in inputs] == [
+        (601, str(zavod["divky"])),
+        (602, None),
+    ]
+    assert f"<Codex>{zavod['divky']}</Codex>" in evidence["publikovano"][0][2].decode("utf-8")
+
+
+def test_dva_zavody_stejneho_nazvu_se_neodhaduji(client, timekeeper_headers, zavod, evidence):
+    evidence["event"]["races"] = [
+        _cizi_zavod(601, "Přípravka dívky", "8209"),
+        _cizi_zavod(602, "Přípravka dívky", "8210"),
+    ]
+
+    assert _zverejni(client, timekeeper_headers, zavod, zavod["divky"]).status_code == 409
+    assert evidence["publikovano"] == []
+
+
+def test_kodex_sdileny_vice_zavody_se_neposle(client, timekeeper_headers, zavod, evidence):
+    evidence["event"]["races"] = [
+        _cizi_zavod(601, "Přípravka dívky", "8209"),
+        _cizi_zavod(602, "Jiný závod", "8209"),
+    ]
+
+    assert _zverejni(client, timekeeper_headers, zavod, zavod["divky"]).status_code == 409
+    assert evidence["publikovano"] == []
+
+
 def test_prazdna_kategorie_404(client, timekeeper_headers, zavod, evidence):
     odpoved = client.post(
         f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/categories/{zavod['prazdna']}/publish",

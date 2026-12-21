@@ -198,12 +198,41 @@ def same_codex(codex: Any, category_id: Any) -> bool:
     return text.isdigit() and int(text) == int(category_id)
 
 
+def same_codex_value(first: Any, second: Any) -> bool:
+    """Dva kodexy z evidence jsou tentýž (i s doplněnými nulami)."""
+    a, b = str(first or "").strip(), str(second or "").strip()
+    return bool(a) and a.lstrip("0") == b.lstrip("0")
+
+
 def _matches(race: dict[str, Any], category: dict[str, Any]) -> bool:
     if same_codex(race.get("codex"), category["id"]):
         return True
     wanted = fold(category["name"])
     names = {fold(race.get("name")), fold((race.get("category") or {}).get("name"))}
     return wanted in names
+
+
+def match_race(
+    races: Iterable[dict[str, Any]], category: dict[str, Any], other_ids: Iterable[int] = ()
+) -> dict[str, Any] | None:
+    """Závod akce pro jednu kategorii: podle kodexu, jinak podle názvu.
+
+    Závody založené ručně v evidenci náš kodex nemají (a už přidělený tam
+    přepsat nejde). Podle názvu se bere jen jednoznačná shoda - a nikdy závod,
+    který svým kodexem patří jiné naší kategorii.
+    """
+    races = list(races)
+    found = find_race(races, category["id"])
+    if found is not None:
+        return found
+    others = list(other_ids)
+    candidates = [
+        race
+        for race in races
+        if _matches(race, category)
+        and not any(same_codex(race.get("codex"), other) for other in others)
+    ]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 SKIP_REASON = "Na startovní listině nikdo není"

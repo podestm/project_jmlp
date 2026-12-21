@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-21 — SLČR: publish one category into a hand-made race
+- Done: the per-category publish finds the evidence race by codex, else by a unique name; it keeps a foreign
+  codex in the XML, fills a missing one for that race only and refuses a codex shared by several races.
+- Verified: Ruff only. Backend tests not run locally (no Docker, `verify.sh` fails on this Mac); see CI on `dev`.
+- Next: PR to `main` after green CI and the owner's consent, then a trial on one single-racer category.
+  Not known yet whether evidence assigns an import by a foreign codex: change a time by 1 s and compare.
+- Blocked / decisions needed: none.
+
 ## 2026-12-19 — Refused offline row edits (TK-03)
 - Done: when the server refuses an offline row edit, the start list returns to the server values at once, on open
   screens and after a reload; the edit stays in the Sync Center. The last server values are kept in `confirmed_row`
