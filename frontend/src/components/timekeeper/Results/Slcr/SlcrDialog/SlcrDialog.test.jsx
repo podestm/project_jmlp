@@ -72,7 +72,7 @@ describe('SlcrDialog', () => {
       'href',
       'https://x/501',
     );
-    expect(screen.getByText(/Nejdřív v kroku 2 založte/)).toBeInTheDocument();
+    expect(screen.getByText(/nejdřív v kroku 2 založte/)).toBeInTheDocument();
 
     api.postOnline.mockResolvedValueOnce({
       event: PLAN.event,
@@ -110,5 +110,31 @@ describe('SlcrDialog', () => {
     expect(
       await screen.findByText('Zkušební režim – do evidence SLČR se nic neposílá'),
     ).toBeInTheDocument();
+  });
+
+  it('publishes all ready categories with one confirmed button', async () => {
+    const user = userEvent.setup();
+    const base = api.getOnline.getMockImplementation();
+    api.getOnline.mockImplementation((url) =>
+      url.endsWith('/slcr/categories')
+        ? Promise.resolve({
+            event: PLAN.event,
+            categories: [{ category_id: 1, name: 'Předžáci', ready: true, slcr_race_id: 9 }],
+          })
+        : base(url),
+    );
+    api.postOnline.mockResolvedValue({});
+    render(<SlcrDialog race={RACE} raceId="7" hasResults onClose={() => {}} />);
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Akce v evidenci' }),
+      '501',
+    );
+    await user.click(screen.getByRole('button', { name: 'Odeslat a zveřejnit vše' }));
+    await user.click(await screen.findByRole('button', { name: 'Odeslat a zveřejnit' }));
+    expect(await screen.findByText('Zveřejněno kategorií: 1.')).toBeInTheDocument();
+    expect(api.postOnline).toHaveBeenCalledWith(
+      '/api/timekeeper/races/7/slcr/categories/1/publish',
+      { event_id: 501, discipline: 26 },
+    );
   });
 });

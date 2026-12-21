@@ -359,6 +359,53 @@ def test_kodex_sdileny_vice_zavody_se_neposle(client, timekeeper_headers, zavod,
     assert evidence["publikovano"] == []
 
 
+def test_publishing_goes_to_the_race_chosen_in_the_preview(
+    client, timekeeper_headers, zavod, evidence
+):
+    evidence["event"]["races"] = [_cizi_zavod(601, "Dívky U10", "8209")]
+    url = f"/api/timekeeper/races/{zavod['zavod'].id}/slcr"
+
+    listed = client.get(
+        f"{url}/categories",
+        params={"event_id": EVENT_ID, "link": f"{zavod['divky']}:601"},
+        headers=timekeeper_headers,
+    ).json()
+    response = client.post(
+        f"{url}/categories/{zavod['divky']}/publish",
+        json={"event_id": EVENT_ID, "links": {str(zavod["divky"]): 601}},
+        headers=timekeeper_headers,
+    )
+
+    by_id = {item["category_id"]: item for item in listed["categories"]}
+    assert by_id[zavod["divky"]]["slcr_race_id"] == 601
+    assert response.status_code == 200, response.text
+    ((_, race_id, xml, _),) = evidence["publikovano"]
+    assert race_id == 601 and "<Codex>8209</Codex>" in xml.decode("utf-8")
+
+
+def test_one_race_chosen_for_two_categories_is_refused(
+    client, timekeeper_headers, zavod, evidence
+):
+    response = client.post(
+        f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/categories/{zavod['divky']}/publish",
+        json={"event_id": EVENT_ID, "links": {str(zavod["divky"]): 501, str(zavod["hosi"]): 501}},
+        headers=timekeeper_headers,
+    )
+
+    assert response.status_code == 409
+    assert evidence["publikovano"] == []
+
+
+def test_a_malformed_link_is_refused(client, timekeeper_headers, zavod, evidence):
+    response = client.get(
+        f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/categories",
+        params={"event_id": EVENT_ID, "link": "abc"},
+        headers=timekeeper_headers,
+    )
+
+    assert response.status_code == 400
+
+
 def test_prazdna_kategorie_404(client, timekeeper_headers, zavod, evidence):
     odpoved = client.post(
         f"/api/timekeeper/races/{zavod['zavod'].id}/slcr/categories/{zavod['prazdna']}/publish",

@@ -12,6 +12,7 @@ export const PLAN_ACTIONS = {
   create: { label: 'Založí se', tone: 'navy' },
   codex: { label: 'Doplní se kodex', tone: 'dry', state: 'warning' },
   keep: { label: 'Už je v akci', tone: 'open', state: 'muted' },
+  choose: { label: 'Vyberte závod', tone: 'dry', state: 'warning' },
   skip: { label: 'Nezaloží se', tone: 'neutral', state: 'muted' },
 };
 
@@ -59,7 +60,14 @@ export const planRow = (item) => {
     slcrName: item.slcr_name && item.slcr_name !== item.name ? item.slcr_name : '',
     reason: item.reason || '',
     action: PLAN_ACTIONS[item.action] ? item.action : 'keep',
+    slcrRaceId: item.slcr_race_id ? String(item.slcr_race_id) : '',
   };
+};
+
+/** Závody k výběru: bez těch, které kodexem patří jiné kategorii. */
+export const raceOptions = (races, categoryId, items) => {
+  const others = items.map((item) => item.category_id).filter((id) => id !== categoryId);
+  return races.filter((race) => !race.codex || !others.includes(Number(race.codex)));
 };
 
 /** Souhrn náhledu pro tlačítka a stav kroků. */
@@ -74,6 +82,7 @@ export const planSummary = (plan) => {
     kept: count('keep'),
     skipped: count('skip'),
     changes: count('create') + count('codex'),
+    toChoose: count('choose'),
     manual: plan?.event?.category_mode === 'Manual',
     startTime: formatStartTime(created?.startTime),
   };
@@ -188,6 +197,81 @@ export const publishedMessage = (categoryName, data) => {
   return `Kategorie ${categoryName} ${done}.${data?.dry_run ? ' (zkušební režim – nic se neodeslalo)' : ''}`;
 };
 
+/** Proč se kategorie při hromadném zveřejnění vynechá; null = pošle se. */
+const skipReason = (item) => {
+  if (!item.ready) return 'chybí časy';
+  if (!item.slcr_race_id) return 'nemá v akci závod';
+  if (item.slcr_state === 'Canceled') return 'v evidenci zrušeno';
+  if (item.slcr_state === 'Hidden') return 'v evidenci skryto';
+  return null;
+};
+
+export const splitPublishable = (categories = []) => {
+  // Dvě kategorie do jednoho závodu by si výsledky navzájem přepsaly.
+  const shared = (item) =>
+    categories.filter((other) => other.slcr_race_id === item.slcr_race_id).length > 1;
+  const reason = (item) =>
+    skipReason(item) || (shared(item) ? 'stejný závod jako jiná kategorie' : null);
+  return {
+    todo: categories.filter((item) => !reason(item)),
+    skipped: categories.filter(reason).map((item) => `${item.name} (${reason(item)})`),
+  };
+};
+
+const skippedNote = (skipped) => (skipped.length ? ` Vynechá se: ${skipped.join(', ')}.` : '');
+
+export const nothingToPublish = (skipped) => `Není co zveřejnit.${skippedNote(skipped)}`;
+
+export const publishAllConfirm = ({ eventName, todo, skipped, dryRun }) => {
+  const corrected = todo.filter((item) => item.slcr_state === 'Published').length;
+  // Kam jdou kategorie, jejichž závod v evidenci se jmenuje jinak.
+  const renamed = todo
+    .filter((item) => item.slcr_race_name && item.slcr_race_name !== item.name)
+    .map((item) => `${item.name} → ${item.slcr_race_name}`);
+  return {
+    title: 'Odeslat a zveřejnit všechny kategorie v SLČR?',
+    message: [
+      `Do akce „${eventName || 'vybraná akce'}“ se pošle a hned zveřejní kategorií: ${todo.length}.`,
+      corrected && ` Už zveřejněné se nahradí novými: ${corrected}.`,
+      renamed.length && ` Do jinak pojmenovaných závodů: ${renamed.join(', ')}.`,
+      skippedNote(skipped),
+      dryRunNote(dryRun),
+    ]
+      .filter(Boolean)
+      .join(''),
+    confirmLabel: 'Odeslat a zveřejnit',
+    danger: corrected > 0,
+  };
+};
+
+export const publishAllMessage = ({ total, skipped, dryRun }) =>
+  `Zveřejněno kategorií: ${total}.${skippedNote(skipped)}${dryRun ? ' (zkušební režim – nic se neodeslalo)' : ''}`;
+
+export const publishAllError = ({ done, total, name, error, skipped }) =>
+  `Zveřejněno ${done} z ${total}. Kategorie ${name}: ${error} – ověřte její stav.${skippedNote(skipped)}`;
+
+/*
+ * Ručně vybrané závody: { id kategorie: id závodu v evidenci }. Server si je
+ * nepamatuje, posílají se s každým požadavkem.
+ */
+export const linkParams = (links = {}) => {
+  const pairs = Object.entries(links).map(([categoryId, raceId]) => `${categoryId}:${raceId}`);
+  return pairs.length ? { link: pairs.join(',') } : {};
+};
+
+export const linkBody = (links = {}) => (Object.keys(links).length ? { links } : {});
+
+/** Nový výběr; závod patří jen jedné kategorii, prázdná hodnota výběr zruší. */
+export const chooseRace = (links, categoryId, slcrRaceId) => {
+  const next = Object.fromEntries(
+    Object.entries(links).filter(
+      ([category, race]) => category !== String(categoryId) && race !== Number(slcrRaceId),
+    ),
+  );
+  if (slcrRaceId) next[categoryId] = Number(slcrRaceId);
+  return next;
+};
+
 /*
  * Akce a disciplína se pamatují v prohlížeči pro každý závod zvlášť, aby se
  * výsledky po závodě posílaly do stejné akce, kde se ráno zakládaly závody.
@@ -202,16 +286,25 @@ export const readSlcrChoice = (raceId) => {
   }
 };
 
-export const storeSlcrChoice = (raceId, { eventId, discipline }) => {
+const writeChoice = (raceId, choice) => {
   try {
-    localStorage.setItem(
-      storageKey(raceId),
-      JSON.stringify({
-        eventId: Number(eventId) || null,
-        discipline: Number(discipline),
-      }),
-    );
+    localStorage.setItem(storageKey(raceId), JSON.stringify(choice));
   } catch {
     // Bez úložiště se jen nic nepamatuje.
   }
+};
+
+export const storeSlcrChoice = (raceId, { eventId, discipline }) => {
+  const { links } = readSlcrChoice(raceId);
+  writeChoice(raceId, {
+    eventId: Number(eventId) || null,
+    discipline: Number(discipline),
+    ...(links && { links }),
+  });
+};
+
+/** Výběr závodů platí pro jednu akci. */
+export const storeSlcrLinks = (raceId, eventId, links) => {
+  const choice = readSlcrChoice(raceId);
+  writeChoice(raceId, { ...choice, links: { ...choice.links, [eventId]: links } });
 };

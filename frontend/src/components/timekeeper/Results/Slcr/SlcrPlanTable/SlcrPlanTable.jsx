@@ -1,15 +1,17 @@
-import { Badge, Table, TableScroll } from '../../../../ms/index.js';
+import { Badge, Select, Table, TableScroll } from '../../../../ms/index.js';
 import { cx } from '../../../../ms/cx.js';
-import { PLAN_ACTIONS, planRow } from '../slcr.js';
+import { PLAN_ACTIONS, planRow, raceOptions } from '../slcr.js';
 import styles from './SlcrPlanTable.module.css';
 
 /**
  * Náhled kroku 2: co se v akci stane u každé kategorie. Zakládané závody
  * ukazují kodex (= id kategorie), pohlaví a ročníky, které se do evidence
  * pošlou; stav nese text štítku i lišta řádku. Tabulka se posouvá ve svém
- * rámečku (hlavička zůstává nahoře).
+ * rámečku (hlavička zůstává nahoře). Se závody akce (`races`) jde ke kategorii
+ * vybrat stávající závod ručně.
  */
-export default function SlcrPlanTable({ items, className }) {
+export default function SlcrPlanTable({ items, races = [], onLink, disabled, className }) {
+  const selectable = Boolean(onLink) && races.length > 0;
   return (
     <TableScroll label="Náhled závodů v akci" className={cx(styles.scroll, className)}>
       <Table density="compact" stickyHeader caption="Závody v akci po kategoriích">
@@ -28,6 +30,7 @@ export default function SlcrPlanTable({ items, className }) {
           {items.map((item) => {
             const row = planRow(item);
             const action = PLAN_ACTIONS[row.action];
+            const options = raceOptions(races, row.id, items);
             return (
               <tr key={row.id} data-state={action.state}>
                 <td className={styles.name}>{row.name}</td>
@@ -43,7 +46,26 @@ export default function SlcrPlanTable({ items, className }) {
                     <Badge size="sm" tone={action.tone}>
                       {action.label}
                     </Badge>
-                    {row.slcrName && (
+                    {selectable && (
+                      <Select
+                        size="sm"
+                        className={styles.select}
+                        aria-label={`Závod v evidenci pro ${row.name}`}
+                        value={row.slcrRaceId}
+                        disabled={disabled}
+                        onChange={(event) => onLink(row.id, event.target.value)}
+                      >
+                        <option value="">
+                          {row.action === 'create' ? 'Nový závod' : 'Automaticky'}
+                        </option>
+                        {options.map((race) => (
+                          <option key={race.id} value={String(race.id)}>
+                            {[race.name, race.codex].filter(Boolean).join(' · ')}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                    {!selectable && row.slcrName && (
                       <span className={styles.slcrName}>{`jako ${row.slcrName}`}</span>
                     )}
                     {row.reason && <span className={styles.slcrName}>{row.reason}</span>}

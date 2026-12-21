@@ -231,30 +231,68 @@ def _matches(race: dict[str, Any], category: dict[str, Any]) -> bool:
     return wanted in names
 
 
+def _name_candidates(
+    races: Iterable[dict[str, Any]], category: dict[str, Any], other_ids: Iterable[int]
+) -> list[dict[str, Any]]:
+    """Závody se stejným názvem, které svým kodexem nepatří jiné naší kategorii."""
+    others = list(other_ids)
+    return [
+        race
+        for race in races
+        if _matches(race, category)
+        and not any(same_codex(race.get("codex"), other) for other in others)
+    ]
+
+
+def _usable_links(
+    races: list[dict[str, Any]], links: dict[int, int], category_ids: list[int]
+) -> dict[int, int]:
+    """Ruční výběr bez závodů, které svým kodexem patří jiné naší kategorii -
+    výsledky by se jinak nahrály přes ni."""
+    codexes = {race["id"]: race.get("codex") for race in races}
+    return {
+        category_id: race_id
+        for category_id, race_id in links.items()
+        if not any(
+            same_codex(codexes.get(race_id), other)
+            for other in category_ids
+            if other != category_id
+        )
+    }
+
+
 def match_race(
-    races: Iterable[dict[str, Any]], category: dict[str, Any], other_ids: Iterable[int] = ()
+    races: Iterable[dict[str, Any]],
+    category: dict[str, Any],
+    other_ids: Iterable[int] = (),
+    links: dict[int, int] | None = None,
 ) -> dict[str, Any] | None:
-    """Závod akce pro jednu kategorii: podle kodexu, jinak podle názvu.
+    """Závod akce pro jednu kategorii: ručně vybraný, podle kodexu, jinak podle názvu.
+
+    links: ruční výběr v náhledu {id kategorie: id závodu v evidenci}. Má
+    přednost a vybraný závod se jiné kategorii automaticky nepřiřadí; závod,
+    který v akci už není, se přehlíží.
 
     Závody založené ručně v evidenci náš kodex nemají (a už přidělený tam
     přepsat nejde). Podle názvu se bere jen jednoznačná shoda - a nikdy závod,
     který svým kodexem patří jiné naší kategorii.
     """
     races = list(races)
-    found = find_race(races, category["id"])
+    others = list(other_ids)
+    links = _usable_links(races, links or {}, [category["id"], *others])
+    chosen = next((race for race in races if race["id"] == links.get(category["id"])), None)
+    if chosen is not None:
+        return chosen
+    free = [race for race in races if race["id"] not in links.values()]
+    found = find_race(free, category["id"])
     if found is not None:
         return found
-    others = list(other_ids)
-    candidates = [
-        race
-        for race in races
-        if _matches(race, category)
-        and not any(same_codex(race.get("codex"), other) for other in others)
-    ]
+    candidates = _name_candidates(free, category, others)
     return candidates[0] if len(candidates) == 1 else None
 
 
 SKIP_REASON = "Na startovní listině nikdo není"
+CHOOSE_REASON = "Stejný název má víc závodů"
 
 
 def plan_races(
@@ -263,6 +301,7 @@ def plan_races(
     race_date: date,
     start_time: str | None = None,
     discipline: int = DEFAULT_DISCIPLINE,
+    links: dict[int, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Co se v akci založí, doplní nebo nechá.
 
@@ -272,17 +311,20 @@ def plan_races(
 
     Vrací položky {category_id, name, action, slcr_race_id, input}:
       create - závod v akci není, založí se,
-      codex  - závod je (stejný název), ale nemá žádný kodex - doplní se,
+      codex  - závod je (stejný název nebo ručně vybraný), ale nemá kodex - doplní se,
+      choose - stejný název má víc závodů, je potřeba vybrat ručně,
       keep   - závod už je a kodex má (i cizí - evidence ho přepsat nedovolí),
       skip   - na startovce nikdo není, nezakládá se (reason = proč).
     """
+    categories = list(categories)
     existing = list(existing)
+    links = _usable_links(existing, links or {}, [category["id"] for category in categories])
     used: set = set()
     plan: list[dict[str, Any]] = []
     for category in categories:
-        found = next(
-            (race for race in existing if race["id"] not in used and _matches(race, category)), None
-        )
+        others = [other["id"] for other in categories if other["id"] != category["id"]]
+        free = [race for race in existing if race["id"] not in used]
+        found = match_race(free, category, others, links)
         codex = str(category["id"])
         empty = category.get("entries") == 0
         if found is not None:
@@ -301,14 +343,16 @@ def plan_races(
                 }
             )
             continue
-        if empty:
+        unlinked = [race for race in free if race["id"] not in links.values()]
+        ambiguous = len(_name_candidates(unlinked, category, others)) > 1
+        if empty or ambiguous:
             plan.append(
                 {
                     "category_id": category["id"],
                     "name": category["name"],
-                    "action": "skip",
+                    "action": "skip" if empty else "choose",
                     "slcr_race_id": None,
-                    "reason": SKIP_REASON,
+                    "reason": SKIP_REASON if empty else CHOOSE_REASON,
                 }
             )
             continue

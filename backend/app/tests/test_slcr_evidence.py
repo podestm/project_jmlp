@@ -281,3 +281,36 @@ def test_seznam_akci_necha_jen_nase(monkeypatch):
     events = [{"id": 7203, "name": "Oddílové závody"}, {"id": 7178, "name": "JMLP Kraví hora"}]
     assert slcr_evidence.own_events(events, config) == [{"id": 7178, "name": "JMLP Kraví hora"}]
     assert slcr_evidence.own_events([], config) == []
+
+
+def test_a_chosen_race_wins_over_the_name_and_is_not_given_to_another_category():
+    categories = [{"id": 8, "name": "Přípravka dívky"}, {"id": 9, "name": "Myšáci dívky"}]
+    races = [
+        {"id": 1, "name": "Přípravka dívky", "codex": None},
+        {"id": 2, "name": "Myšačky", "codex": None},
+    ]
+    plan = slcr_evidence.plan_races(categories, races, date(2026, 10, 18), links={9: 2})
+    assert [(item["action"], item["slcr_race_id"]) for item in plan] == [("codex", 1), ("codex", 2)]
+    assert slcr_evidence.match_race(races, categories[0], [9], {9: 1}) is None
+
+
+def test_two_races_of_the_same_name_must_be_chosen_by_hand():
+    category = {"id": 8, "name": "Přípravka dívky"}
+    races = [{"id": i, "name": "Přípravka dívky", "codex": None} for i in (1, 2)]
+    plan = slcr_evidence.plan_races([category], races, date(2026, 10, 18))
+    assert (plan[0]["action"], plan[0]["slcr_race_id"]) == ("choose", None)
+    chosen = slcr_evidence.plan_races([category], races, date(2026, 10, 18), links={8: 2})
+    assert (chosen[0]["action"], chosen[0]["slcr_race_id"]) == ("codex", 2)
+
+
+def test_a_choice_of_a_removed_race_is_ignored():
+    category = {"id": 8, "name": "Přípravka dívky"}
+    races = [{"id": 1, "name": "Přípravka dívky", "codex": None}]
+    assert slcr_evidence.match_race(races, category, links={8: 99}) == races[0]
+
+
+def test_a_choice_of_a_race_with_another_categorys_codex_is_ignored():
+    category = {"id": 8, "name": "Přípravka dívky"}
+    races = [{"id": 1, "name": "Přípravka hoši", "codex": "0009"}]
+    assert slcr_evidence.match_race(races, category, [9], {8: 1}) is None
+    assert slcr_evidence.match_race(races, {"id": 9, "name": "x"}, [8], {8: 1}) == races[0]

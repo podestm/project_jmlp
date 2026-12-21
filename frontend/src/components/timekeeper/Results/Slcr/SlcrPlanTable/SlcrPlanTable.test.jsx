@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import SlcrPlanTable from './SlcrPlanTable.jsx';
 
 const ITEMS = [
@@ -53,5 +54,19 @@ describe('SlcrPlanTable', () => {
     const row = screen.getAllByRole('row')[1];
     expect(within(row).getByText('Nezaloží se')).toBeInTheDocument();
     expect(within(row).getByText('Na startovní listině nikdo není')).toBeInTheDocument();
+  });
+
+  it('lets an existing event race be chosen for a category', async () => {
+    const onLink = vi.fn();
+    render(
+      <SlcrPlanTable
+        items={ITEMS}
+        races={[{ id: 7, name: 'Žačky U14', codex: '8209' }]}
+        onLink={onLink}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: 'Závod v evidenci pro Předžáci' });
+    await userEvent.selectOptions(select, 'Žačky U14 · 8209');
+    expect(onLink).toHaveBeenCalledWith(12, '7');
   });
 });

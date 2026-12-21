@@ -158,6 +158,7 @@ export default function ResultsView() {
           race={api.selectedRace}
           raceId={selectedRaceId}
           hasResults={Boolean(hasEntries)}
+          unsynced={api.queueStats.total}
           onClose={closeSlcr}
         />
       )}
