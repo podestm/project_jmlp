@@ -96,6 +96,15 @@ describe('RaceDetail', () => {
     );
   });
 
+  it('shows the order in the season without the race code', async () => {
+    mockApi(RACE);
+
+    renderDetail();
+
+    expect(await screen.findByText('1. závod sezóny')).toBeInTheDocument();
+    expect(screen.queryByText(/JMLP2026-01/)).toBeNull();
+  });
+
   it('pohlaví není předvyplněné a chyby jsou u polí', async () => {
     mockApi(RACE);
     renderDetail();

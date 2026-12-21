@@ -2,10 +2,10 @@
 import { raceMethod, raceOrder } from '../../../utils/races.js';
 import { fixEncoding } from '../../../utils/text.js';
 
-/** „JMLP2026-01 · 1. závod sezóny“ */
+/** „1. závod sezóny“, bez čísla závodu prázdné. Samotný kód závodu web neukazuje. */
 export const raceEyebrow = (race) => {
   const order = raceOrder(race);
-  return [race.race_nr, order && `${order}. závod sezóny`].filter(Boolean).join(' · ');
+  return order ? `${order}. závod sezóny` : '';
 };
 
 /** Název závodu = areál; bez areálu obecný nadpis. */

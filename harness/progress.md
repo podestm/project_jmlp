@@ -17,6 +17,13 @@ Template:
 
 ---
 
+## 2026-12-21 — race page without the race code
+- Done: the race page eyebrow shows only „N. závod sezóny“ (owner's request). N still comes from the
+  `race_nr` suffix (creation order), which differs from the date order for 4 of 7 races of 2026/27.
+- Verified: frontend tests, ESLint, style rules, build; Ruff and backend tests need Docker (absent), see CI.
+- Next: PR into `dev`, merged only on the coordinator's word after an independent check.
+- Blocked / decisions needed: owner: number by date instead (also calendar, results, live)?
+
 ## 2026-12-21 — registration change notice on a race page
 - Done: a race listed in `RaceDetail/registrationNotices.js` shows a notice instead of the closed-registration
   panel (first: Čenkovice, id 137). After `closesAt` it no longer invites to register. Text from the owner, except the SLČR address without `www.` (the `www.`
