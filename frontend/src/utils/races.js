@@ -56,11 +56,8 @@ export const raceSeasonId = (race) => {
   return match ? Number(match[1]) : null;
 };
 
-/** Pořadí v sezóně podle čísla závodu „JMLP2026-03“ → 3 (null bez čísla). */
-export const raceOrder = (race) => {
-  const match = /-(\d+)$/.exec(race?.race_nr ?? '');
-  return match ? Number(match[1]) : null;
-};
+/** Pořadí závodu v sezóně podle data, jak ho posílá server (null, když ho nezná). */
+export const raceOrder = (race) => race?.season_order ?? null;
 
 /** Česká množná čísla: czechPlural(2, ['závod', 'závody', 'závodů']) → 'závody'. */
 export const czechPlural = (count, [one, few, many]) => {

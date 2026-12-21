@@ -171,7 +171,7 @@ function Running({ data, stale, lastUpdate, refresh }) {
     label: `${category.category_name} (${category.entries.length})`,
   }));
   const meta = [
-    data.race_nr,
+    raceOrder(data) && `${raceOrder(data)}. závod sezóny`,
     data.race_date &&
       formatDate(data.race_date, {
         weekday: 'long',
