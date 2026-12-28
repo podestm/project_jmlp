@@ -2,7 +2,7 @@ import { Alert, Paska } from '../../ms/index.js';
 import styles from './RaceDetail.module.css';
 
 /** Výrazná hláška u závodu, který přihlášky přijímá mimo web (registrationNotices.js). */
-export default function RegistrationNotice({ email, deadline, closesAt }) {
+export default function RegistrationNotice({ slcrUrl, email, deadline, closesAt }) {
   const isBeforeDeadline = Date.now() < Date.parse(closesAt);
   // Na úzkém displeji se adresa zalomí za zavináčem, ne uprostřed domény.
   const [user, domain] = email.split('@');
@@ -22,8 +22,8 @@ export default function RegistrationNotice({ email, deadline, closesAt }) {
             <>
               <p>
                 Členové SLČR: přes{' '}
-                <a href="https://evidence.czech-ski.com" target="_blank" rel="noopener noreferrer">
-                  evidence.czech-ski.com
+                <a href={slcrUrl} target="_blank" rel="noopener noreferrer">
+                  stránku tohoto závodu v evidenci SLČR
                 </a>
                 .
               </p>

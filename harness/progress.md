@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-28 — Čenkovice notice links to the race in the SLČR register
+- Done: the notice of race 137 links straight to the race page in the SLČR register instead of its home page; the
+  address is `slcrUrl` in `RaceDetail/registrationNotices.js`.
+- Verified: frontend tests, ESLint, style rules, build, link clicked in a browser with a mock API; Ruff and backend
+  tests need Docker (absent), see CI. No reviewer agents (worker session).
+- Next: PR into `dev`, merged only on the coordinator's word.
+- Blocked / decisions needed: none.
+
 ## 2026-12-21 — order in the season by date, no race code in public
 - Done: public race endpoints send `season_order` (date among published races of the season, tie by
   `race_nr`; `services/seasons.SEASON_ORDER_COLUMN`); race page, calendar, results and live show it, live no

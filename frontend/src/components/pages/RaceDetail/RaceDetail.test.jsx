@@ -39,6 +39,8 @@ const REGISTRATIONS = {
 // <wbr> za zavináčem může jsdom ve jméně odkazu přečíst jako mezeru.
 const EMAIL_LINK = /^potstejnsky\.racing@\s?gmail\.com$/;
 
+const SLCR_LINK = 'stránku tohoto závodu v evidenci SLČR';
+
 const json = (body, status = 200) =>
   Promise.resolve({ ok: status < 400, status, json: async () => body });
 
@@ -152,9 +154,9 @@ describe('RaceDetail', () => {
         'Na tento konkrétní závod se nelze přihlásit přes web jmlp.cz z organizačních důvodů na straně pořadatele!',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'evidence.czech-ski.com' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: SLCR_LINK })).toHaveAttribute(
       'href',
-      'https://evidence.czech-ski.com',
+      'https://evidence.czech-ski.com/kalendar-a-vysledky/7268/informace-o-zavode',
     );
     expect(screen.getByRole('link', { name: EMAIL_LINK })).toHaveAttribute(
       'href',
@@ -178,7 +180,7 @@ describe('RaceDetail', () => {
         'Na tento konkrétní závod se nelze přihlásit přes web jmlp.cz z organizačních důvodů na straně pořadatele!',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'evidence.czech-ski.com' })).toBeNull();
+    expect(screen.queryByRole('link', { name: SLCR_LINK })).toBeNull();
     expect(screen.queryByRole('link', { name: EMAIL_LINK })).toBeNull();
   });
 
